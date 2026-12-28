@@ -193,7 +193,7 @@ def main():
     sizes, own = {}, {}
     for key, t in tiles.items():
         side = max(t["colour"].size) if t["colour"] else 64
-        sizes[key] = own[key] = min(1024, 1 << max(6, round(math.log2(side))))
+        sizes[key] = own[key] = min(SIZE if len(tiles) == 1 else 1024, 1 << max(6, round(math.log2(side))))  # one texture gets the whole image
     while (corners := place(sizes)) is None:
         worst = min((k for k in sizes if sizes[k] > 32), key=lambda k: tiles[k]["worth"] / sizes[k] ** 2, default=None)
         if worst is None:

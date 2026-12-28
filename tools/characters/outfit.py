@@ -9,7 +9,7 @@ def joaat(s):
     h=0
     for c in s.lower().encode(): h=(h+c)&0xffffffff; h=(h+(h<<10))&0xffffffff; h^=h>>6
     h=(h+(h<<3))&0xffffffff; h^=h>>11; return (h+(h<<15))&0xffffffff
-CARRIER=("c275eb5c3c7db5a6","6bc24b5b3e710d12","d3ccc5feb0ff12f9","fe35e88af2135e53"); WEAR="62082400c5b76fb4"
+CARRIER=("c275eb5c3c7db5a6","6bc24b5b3e710d12","d3ccc5feb0ff12f9","fe35e88af2135e53"); WEAR="c84c93075361d3b4"
 NOTHING=("962a8a33a272f9f1","f4eea77eca361cd0","f4eea77eca361cd0","5505d5dbbfdafe50")      # clothes: kit 9896B788's
 HAIRLESS=("a2a07dbbc5a1491a","f339d8238a57291e","05a0499ff2e80b70","beeec5895133af62")     # hair: what his own hair draws under a mask
 FIELDS=("_0x41ACF8EB","_0xEAD733FC","_0xD689B17F","_0x9D1000D8")

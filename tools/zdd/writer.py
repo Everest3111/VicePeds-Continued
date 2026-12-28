@@ -59,7 +59,7 @@ class Character:
 
 
 def to_game(v):
-    """glTF axes (y up, facing +z) to the game's (z up, facing -y)."""
+    """GlTF axes (y up, facing +z) to the game's (z up, facing -y)."""
     return (v[0], -v[2], v[1])
 
 
@@ -323,10 +323,14 @@ def encode_streams(ch, r, gm, bone_index):
             else:
                 raise ValueError(f"bone numbers of format 0x{fmt:x}, size {size}")
         elif s in (28, 29, 30, 31):
+            # only 28 places the character's own images. 29 (a small unwrap of its own) and 30 / 31 (seams and detail) place
+            # layers of the game's: filled with 28 they jump at every cut of the texture, which drew a hard edge on the neck. The game's
+            # plain-image boots hold 1, 0 in 30 and 31 everywhere; 29 gets one place for all as well.
+            uvs = ch.uvs if s == 28 else [(0.5, 0.55) if s == 29 else (1.0, 0.0)] * n
             if (size, fmt) == (4, 0x26):
-                out[s] = b"".join(struct.pack("<2h", *(max(-32768, min(32767, round(c * 8192))) for c in uv)) for uv in ch.uvs)
+                out[s] = b"".join(struct.pack("<2h", *(max(-32768, min(32767, round(c * 8192))) for c in uv)) for uv in uvs)
             elif (size, fmt) == (8, 0x10):
-                out[s] = b"".join(struct.pack("<2f", *uv) for uv in ch.uvs)
+                out[s] = b"".join(struct.pack("<2f", *uv) for uv in uvs)
             else:
                 raise ValueError(f"texture coordinates of format 0x{fmt:x}, size {size}")
         elif s == 26 and (size, fmt) == (4, 0x1C):
@@ -533,7 +537,7 @@ def write_part(template, virt, ch, log=print, every_geometry=False, stretch=1.0)
         for s, *_ in old_slots:
             struct.pack_into("<I", v, gm.decl + 4 * s, new_start[s])
         # and its vertex count, above ten bits that hold (bytes a vertex) << 2 | 1: the game takes the count from
-        # here, and draws vertices past it as garbage (seen in game; right in all 1,698 player geometries)
+        # here, and draws vertices past it as garbage
         word = r.u32(gm.decl + COUNT_AT)
         if word >> 10 != gm.nverts:
             raise ValueError(f"the declaration counts {word >> 10} vertices, the geometry has {gm.nverts}")

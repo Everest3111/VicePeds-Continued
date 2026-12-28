@@ -110,7 +110,10 @@ def source(who, file):
         out.write(data)
     os.replace(glb + ".new", glb)
     height = about.get("height")
-    meta = {"name": name + install.OWN, "own": True, "fitted": True, "height": height if type(height) in (int, float) else None}
+    from hashes import name64
+    cid = about.get("id")
+    meta = {"images": [f"{name64(f'csw_{cid}_{k}'):016x}" for k in ("colour", "normal")] if cid else None,  # see install.py
+            "name": name + install.OWN, "own": True, "fitted": True, "height": height if type(height) in (int, float) else None}
     return glb, meta, {"file": file, "sha": sha(path)}
 
 
@@ -129,7 +132,7 @@ def recorded(here):
 
 
 def plan_for(want):
-    """install.build_and_place's plan for WANT, what that will be in the game afterwards, and whether it is there already."""
+    """Install.build_and_place's plan for WANT, what that will be in the game afterwards, and whether it is there already."""
     r = install.load()
     here = r["installed"] if install.whole(r["installed"], install.RPF) else None
     slots = install.slots_of(here)

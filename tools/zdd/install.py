@@ -491,6 +491,8 @@ def verify_images(mod, staged):
     sizes, keys, count = store_index(at(staged, STORE))
     if (sizes, keys, count) != store_index(at(GAME, STORE)):
         raise Stop("the packed texture store doesn't hold the game's images")
+    if not os.path.isdir(at(mod, STORE)):  # nothing replaced
+        return
 
     def picture(key, root):
         with tempfile.TemporaryDirectory(dir=WORK) as tmp:
@@ -591,14 +593,18 @@ def build_and_place(plan):
         for t in order:
             glb, meta = plan[t]
             atlas = os.path.join(BUILD, "atlas_" + t)
-            region = "full" if len(order) == 1 else "top" if t == "jason" else "bottom"
+            # each shows the images its .character file adds to the game: 2048 x 2048 for itself, and no image of the game is replaced
+            theirs = meta.get("images")
+            alone = len(order) == 1 or bool(plan[order[1]][1].get("images"))
+            region = "full" if alone else "top" if t == "jason" else "bottom"
             say(step="textures", text=f"Combining the textures ({WHO[t]})")
             tool([os.path.join(HERE, "atlas.py"), os.path.abspath(glb), atlas, "--region", region])
             say(step="model", text=f"Building the game's model files ({WHO[t]})")
             tool([os.path.join(HERE, "build.py"), "--textures", atlas, "--target", t, "--into", "jeans", "--game", GAME,
                   "--mod", mod, "--vicerpf", VICERPF, *(["--own-skeleton"] if meta.get("own") else []),
+                  *(["--images", *theirs] if theirs else []),
                   *(["--body"] if meta.get("fitted") else [])], isolated=True)
-        if len(order) == 2:  # both share the two images: his half and hers
+        if len(order) == 2 and not alone:  # both share the two images: his half and hers
             from PIL import Image
             import wardrobe
             store = at(mod, STORE)
@@ -614,6 +620,9 @@ def build_and_place(plan):
             raise Stop("The built files didn't pass the check: " + said.strip()[-300:])
         say(step="pack", text="Packing the game's archives")
         vicerpf(["mod", "pack", GAME, mod, "-o", staged])
+        if not os.path.isdir(at(mod, STORE)):  # no image replaced, so the store stays the game's
+            os.makedirs(os.path.dirname(at(staged, STORE)), exist_ok=True)
+            shutil.copyfile(at(GAME, STORE), at(staged, STORE))
         for rel in files:
             if not os.path.isfile(at(staged, rel)):
                 raise Stop(f"The archive tool didn't write {rel}")

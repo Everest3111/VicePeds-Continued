@@ -202,6 +202,7 @@ def join(parts, new):
 
 
 HAIR_SHARE = 0.2   # of the triangles: hair is thousands of loose cards and would take most of them
+NECK_WEIGHT = 1e6  # neck and neckline: a rolled collar is a few mm thin and was crushed
 FACE_WEIGHT = 25   # errors are squared distances, so 25 keeps the face about five times closer
 
 
@@ -209,7 +210,7 @@ def fit(body, hair, target, new, head):
     """BODY and HAIR (either may be empty) as one character of about TARGET triangles. HEAD: the head bone's
     place; the front of the head keeps more detail."""
     def face(p):
-        return FACE_WEIGHT if p[1] < head[1] and abs(p[0] - head[0]) < 0.1 and -0.06 < p[2] - head[2] < 0.2 else 1.0
+        return FACE_WEIGHT if p[1] < head[1] and abs(p[0] - head[0]) < 0.1 and -0.06 < p[2] - head[2] < 0.2 else NECK_WEIGHT if abs(p[0] - head[0]) < 0.1 and -0.16 < p[2] - head[2] < -0.03 and -0.12 < p[1] - head[1] < 0.05 else 1.0
     if len(body.triangles) + len(hair.triangles) <= target:
         return join((body, hair), new)
     top = min(len(hair.triangles), round(target * HAIR_SHARE))
