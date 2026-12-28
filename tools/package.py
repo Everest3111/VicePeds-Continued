@@ -19,14 +19,14 @@ README = """VicePeds {v}: the mod
 
 Characters (.character files) go into mods\\Custom Characters. The VicePeds Importer makes them.
 
-The full guide: https://github.com/FrosttysBots/VicePeds
+The full guide: https://github.com/Everest3111/VicePeds-Continued
 """.replace("{v}", VERSION)
 MOD = {"mods/VicePeds.asi": "build/Release/VicePeds.asi",
        "mods/CustomCharacters.dll": "build/Release/CustomCharacters.dll",
        "mods/vicerpf_mods.dll": "build/modloader/Release/vicerpf_mods.dll",
        "mods/Custom Characters/loader/CustomCharacters.exe": "tools/characters/loader/target/release/CustomCharacters.exe",
        "LICENSE.txt": "LICENSE", "THIRD-PARTY-NOTICES.md": "THIRD-PARTY-NOTICES.md",
-       "licenses/rust-crates.txt": "licenses/rust-crates.txt"}
+       "licenses/rust-crates.txt": "licenses/rust-crates.txt", "licenses/Kerosene-LICENSE.txt": "licenses/Kerosene-LICENSE.txt"}
 
 os.makedirs(OUT, exist_ok=True)
 made = []

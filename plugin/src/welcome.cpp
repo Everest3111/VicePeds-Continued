@@ -20,7 +20,7 @@ void draw(const char* key, float strength, float aspect) {
     if (!style::image("card", x, y, w, h)) style::rect(x + 0.01f * u, y + 0.01f, w - 0.02f * u, h - 0.02f, 0x181121F5);
     const float mark = 0.074f, left = x + 0.022f * u, mid = y + h / 2, at = left + (mark + 0.018f) * u;
     style::image("mark", left, mid - mark / 2, mark * u, mark);
-    style::text("VicePeds", at, mid - 0.0165f, 0.029f, 0xFFFFFFFF);
+    style::text("VicePeds Continued", at, mid - 0.0165f, 0.029f, 0xFFFFFFFF);
     const float size = 0.0195f, line = mid + 0.0195f, gap = 0.010f * u;
     style::text("Press", at, line, size, 0xC9BDD0FF);
     const float chip = at + style::textWidth("Press", size) + gap;

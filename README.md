@@ -1,8 +1,8 @@
 <p align="center"><img src="docs/images/logo.png" width="150" alt="VicePeds logo"></p>
-<h1 align="center">VicePeds</h1>
+<h1 align="center">VicePeds Continued</h1>
 <p align="center">Play GTA VI as anyone, including characters you bring yourself.</p>
 <p align="center">
-  <a href="../../releases/latest"><b>Download</b></a> ·
+  <a href="docs/BUILDING.md"><b>Build it</b></a> ·
   <a href="#installation">Installation</a> ·
   <a href="#your-model-in-the-game-start-to-finish">Model to game</a> ·
   <a href="#usage">Usage</a> ·
@@ -16,6 +16,11 @@
 
 > **This is a fork.** VicePeds is made by [FrosttysBots](https://github.com/FrosttysBots/VicePeds), who has no time for it any more and
 > asked for somebody to go on with it. This one starts from version 1.0.6. What is different is under [New in this fork](#new-in-this-fork).
+>
+> **No download yet.** Version 1.1.0 is here as source code only, and its fixes are still being tested in the game. Until there is a release you can
+> [build it yourself](docs/BUILDING.md), or use the [original's 1.0.6](https://github.com/FrosttysBots/VicePeds/releases/latest).
+>
+> The files keep their names (`VicePeds.asi` and so on), so it goes over the original and you never have both.
 
 VicePeds is two things that work together:
 
@@ -34,11 +39,11 @@ The mod works on its own if you only want the game's own characters.
 
 The numbers are reports on the [original's issues page](https://github.com/FrosttysBots/VicePeds/issues).
 
-| Report | What was wrong | Here |
+| Report | What was wrong | In this fork |
 | --- | --- | --- |
 | #4 | Eyebrows of the real Jason or Lucia showed through a character in their place | Hidden |
 | #4 | The real Jason or Lucia came back asleep, in the shower or in sportswear | The character stays in every outfit the leads have |
-| none | Clothes shops and wardrobes were locked with a character in Jason's or Lucia's place | Open. What you buy doesn't show on the character |
+| none | Clothes shops and wardrobes were locked with a character in Jason's or Lucia's place | You can use them again. What you buy doesn't show on the character |
 | none | People in the street who wear the same clothes as the leads turned into the character | They keep clothes of their own |
 | none | Shop dummies showed the character | They wear clothes again |
 | #7 | The importer stopped with `KeyError: 'source'` | A texture without an image gets a plain color, and the importer says which. WebP textures work |

@@ -1826,22 +1826,22 @@ void scriptMain() {
 }  // namespace
 
 // the Kerosene addon (API 1.0 calls only).
-KEROSENE_ADDON_MANIFEST("local.vicepeds", "VicePeds", "1.0.6", 0);
+KEROSENE_ADDON_MANIFEST("local.vicepeds", "VicePeds Continued", "1.1.0", 0);
 extern "C" KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_info(KeroseneAddonInfoV1* out) {
     if (!out) return KEROSENE_BAD_ARG;
     out->abi_major = KEROSENE_ADDON_ABI_MAJOR;
     out->abi_minor = 0;
     out->flags = 0;
     snprintf(out->id, sizeof(out->id), "local.vicepeds");
-    snprintf(out->name, sizeof(out->name), "VicePeds");
-    snprintf(out->version, sizeof(out->version), "1.0.6");
+    snprintf(out->name, sizeof(out->name), "VicePeds Continued");
+    snprintf(out->version, sizeof(out->version), "1.1.0");
     return KEROSENE_OK;
 }
 extern "C" KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_init(const KeroseneApiV1* api) {
     if (!api || api->abi_major != KEROSENE_ADDON_ABI_MAJOR) return KEROSENE_UNSUPPORTED_ABI;
     g_kero = api;
     g_keroRows = 0;
-    g_keroMenu = api->menu_create(api->context, "VicePeds");
+    g_keroMenu = api->menu_create(api->context, "VicePeds Continued");
     if (!g_keroMenu) return KEROSENE_ERROR;
     api->add_action(api->context, g_keroMenu, "Back to my own character", "Be Jason or Lucia again.", keroPick,
                     reinterpret_cast<void*>(static_cast<intptr_t>(kWishHome)));
