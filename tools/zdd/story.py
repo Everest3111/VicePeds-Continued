@@ -222,9 +222,14 @@ def split(text, folder, own, shared, names, target="lucia"):
                 continue
             # or the same kind of garment in another cut that others wear anyway: better than going over something the shops sell (a tank
             # top of theirs would have been somebody's shorts), or than leaving it shared, which shows the real lead
-            word = re.match(r".*?_[mf]r1_", was[k][0])
-            near = sorted((x for x, (n, how) in was.items() if x in shared and x not in take and x not in new.values() and word
-                           and n.startswith(word[0]) and "Base" in how and recs[x][1] != "00000000"), key=lambda x: (len(was[k][1] - was[x][1]), x))
+            word = re.match(r"(.*?)(_[mf]r1_)", was[k][0])
+            near = []
+            if word:  # the same garment first, then any other underwear or trousers
+                kind = re.match(r"undies|pants", word[1])
+                for like in [re.escape(word[0])] + ([kind[0] + r"[a-z]*" + word[2]] if kind else []):
+                    near = near or sorted((x for x, (n, how) in was.items() if x in shared and x not in take and x not in new.values()
+                                           and re.match(like, n) and "Base" in how and recs[x][1] != "00000000"),
+                                          key=lambda x: (len(was[k][1] - was[x][1]), x))
             if near:
                 new[k] = near[0]
                 print(f"  {k} {base(k)}: the others wear {near[0]} ({was[near[0]][0]}), another cut")
@@ -301,7 +306,7 @@ STAYS = {"jason": set(), "lucia": set(NET["lucia"]["items"])}  # pieces patch() 
 PRINT = "D9F1087B"  # an item's print, out of data.rpf/data/decoration_presets.zmt: it lay on the whole character
 NO_KEY = lambda key: f"{int(key, 16) + 1:08X}"  # noqa: E731  no kit has such a key: the item is as one without it, and the order stays
 ONLY = {"jason"}
-OWN_PIECE = {"jason": (), "lucia": ("490CC29C",)}  # one colour of a swimsuit in the menus names a piece itself, so it passed for a kit; own_images() clears it
+OWN_PIECE = {"jason": (), "lucia": ("490CC29C", "9E94C8CC")}  # one colour of a swimsuit in the menus and track pants of her outfits name a piece themselves, so they passed for kits; own_images() clears it
 WORN_ALONE = {"jason": set(), "lucia": {"3DFBAFE8"}}  # the tank top she sleeps in, which 14 others wear too: they get a copy
 
 
