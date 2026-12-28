@@ -28,12 +28,12 @@ The main page shows who you are now. It has these items:
   and indoors the character can end up inside a wall.
 - **Settings**:
   - **Menu style**: **Fullscreen** (the default) has the list on a dark panel at the left, and beside it the highlighted character,
-    or Ocean Drive at dusk. Their name stands large under them. **Window** is the same menu smaller, with a preview box beside
+    or a retro sunset over the sea. Their name stands large under them. **Window** is the same menu smaller, with a preview box beside
     the list, placed by Menu location.
   - **Menu location** (window style only): top, middle or bottom, each left, center or right. **Reset location** goes back to top left.
-  - **Color**: 13 themes, each a gradient of two colours. The first four have a Vice City look: **Vice Nights**
-    (hot pink to cyan, the default), **Ocean Drive Sunset**, **Miami Teal** and **Palm Purple**. **Reset color** goes
-    back to Vice Nights. A theme you picked before keeps working.
+  - **Color**: 13 themes, each a gradient of two colours. The first is the default, **Blurple Retro**. **Vice Nights**
+    (hot pink to cyan), **Ocean Drive Sunset** and **Miami Teal** have a Vice City look. **Reset color** goes
+    back to Blurple Retro. A theme you picked before keeps working, but for Purple and Palm Purple: those are gone.
   - **Animations**: the selection glides, long lists scroll smoothly and pages slide in. The overlay is painted again only while
     something moves. Off, every change is instant (`animate` in the ini's `[menu]`).
   - **Close after picking** (on by default, `close_on_pick` in the ini's `[menu]`): becoming someone (any character,

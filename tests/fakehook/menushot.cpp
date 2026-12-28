@@ -35,7 +35,7 @@ int wmain(int argc, wchar_t** argv) {
     shot(L"2-custom");
     keys({VK_RETURN});
     shot(L"3-optimus");
-    keys({VK_BACK, VK_BACK, VK_DOWN, VK_DOWN, VK_RETURN, VK_NEXT, VK_DOWN, VK_DOWN, VK_DOWN});
+    keys({VK_BACK, VK_BACK, VK_DOWN, VK_DOWN, VK_DOWN, VK_RETURN, VK_NEXT, VK_DOWN, VK_DOWN, VK_DOWN});
     shot(L"4-story");
     fake::press(VK_NEXT);
     fake::frames(4);

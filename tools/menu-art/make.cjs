@@ -21,39 +21,44 @@ async function draw({ themes, palmL, palmR, mark }) {
 
   { // The scene behind the menu: dusk over Ocean Drive. The list covers its left third, so the sun sits right of the middle.
     const [c, g, W, H] = canvas(1920, 1080), hz = 690, sx = 1290;
-    g.fillStyle = line(g, 0, 0, 0, hz, [[0, "#171029"], [.28, "#33204a"], [.55, "#7a3b64"], [.78, "#cf6674"], [.92, "#f49a7c"], [1, "#ffc593"]]); g.fillRect(0, 0, W, hz);
-    glow(g, sx, hz - 110, 900, [[0, "rgba(255,190,140,.55)"], [.35, "rgba(255,130,130,.22)"], [1, "rgba(255,120,140,0)"]]); g.fillRect(0, 0, W, hz);
+    g.fillStyle = line(g, 0, 0, 0, hz, [[0, "#0a0b24"], [.28, "#1b1e58"], [.55, "#3a45b8"], [.78, "#6f7bf7"], [.92, "#a9a4ff"], [1, "#f0b0f4"]]); g.fillRect(0, 0, W, hz);
+    glow(g, sx, hz - 110, 900, [[0, "rgba(190,180,255,.50)"], [.35, "rgba(88,101,242,.20)"], [1, "rgba(88,101,242,0)"]]); g.fillRect(0, 0, W, hz);
     // long thin clouds, lit from below
     g.filter = "blur(5px)";
-    for (let i = 0; i < 30; i++) { const y = 130 + rnd() * 440, w = 180 + rnd() * 620, x = rnd() * W - 100, h = 3 + rnd() * 11; g.fillStyle = `rgba(${y > 380 ? "255,176,150" : "196,112,150"},${(.05 + rnd() * .13).toFixed(3)})`; g.beginPath(); g.ellipse(x, y, w / 2, h / 2, 0, 0, 7); g.fill(); }
+    for (let i = 0; i < 30; i++) { const y = 130 + rnd() * 440, w = 180 + rnd() * 620, x = rnd() * W - 100, h = 3 + rnd() * 11; g.fillStyle = `rgba(${y > 380 ? "200,190,255" : "104,116,240"},${(.05 + rnd() * .13).toFixed(3)})`; g.beginPath(); g.ellipse(x, y, w / 2, h / 2, 0, 0, 7); g.fill(); }
     g.filter = "none";
-    { const [s, q] = canvas(480, 480); q.fillStyle = line(q, 0, 40, 0, 440, [[0, "#fff0c9"], [.5, "#ffc79a"], [1, "#ff8f93"]]); q.beginPath(); q.arc(240, 240, 200, 0, 7); q.fill(); q.globalCompositeOperation = "destination-out"; [[262, 4], [294, 6], [328, 9], [364, 12]].forEach(([y, h]) => q.fillRect(0, y, 480, h)); g.drawImage(s, sx - 240, hz - 350); }
+    { const [s, q] = canvas(480, 480); q.fillStyle = line(q, 0, 40, 0, 440, [[0, "#ff9be0"], [.5, "#f25fc0"], [1, "#9a4dff"]]); q.beginPath(); q.arc(240, 240, 200, 0, 7); q.fill(); q.globalCompositeOperation = "destination-out"; [[262, 4], [294, 6], [328, 9], [364, 12]].forEach(([y, h]) => q.fillRect(0, y, 480, h)); g.drawImage(s, sx - 240, hz - 350); }
     // the skyline: far towers, then the low hotels along the water
     const block = (x, w, h, color, steps) => { g.fillStyle = color; for (let i = 0; i < steps; i++) g.fillRect(Math.round(x + (w * i) / steps / 2.6), Math.round(hz - h * (.74 + (.26 * (i + 1)) / steps)), Math.round(w - (w * i) / steps / 1.3), Math.ceil(h)); };
     g.save(); g.beginPath(); g.rect(0, 0, W, hz); g.clip();
-    for (let x = 560; x < W; x += 34 + rnd() * 74) { const near = Math.abs(x - sx) / 700; if (near < .2) continue; block(x, 22 + rnd() * 34, 26 + rnd() * 120 * Math.min(1, near), "#a9566f", 1 + (rnd() * 3 | 0)); }
-    for (let x = 600; x < W; x += 60 + rnd() * 70) { if (Math.abs(x + 30 - sx) < 150) continue; const w = 54 + rnd() * 60, h = 24 + rnd() * 40; block(x, w, h, "#6b3657", 3); g.fillStyle = "rgba(255,214,160,.75)"; for (let k = 0; k < 7; k++) if (rnd() > .4) g.fillRect(Math.round(x + 8 + rnd() * (w - 16)), Math.round(hz - 6 - rnd() * h * .55), 2, 3); }
+    for (let x = 560; x < W; x += 34 + rnd() * 74) { const near = Math.abs(x - sx) / 700; if (near < .2) continue; block(x, 22 + rnd() * 34, 26 + rnd() * 120 * Math.min(1, near), "#4a55c9", 1 + (rnd() * 3 | 0)); }
+    for (let x = 600; x < W; x += 60 + rnd() * 70) { if (Math.abs(x + 30 - sx) < 150) continue; const w = 54 + rnd() * 60, h = 24 + rnd() * 40; block(x, w, h, "#23286e", 3); g.fillStyle = "rgba(255,214,160,.75)"; for (let k = 0; k < 7; k++) if (rnd() > .4) g.fillRect(Math.round(x + 8 + rnd() * (w - 16)), Math.round(hz - 6 - rnd() * h * .55), 2, 3); }
     g.restore();
     // palms on the shore, small and soft, the left ones leaning the other way
     const shore = (x, h, left) => { const w = h * 420 / 900; g.save(); g.translate(x, hz + 2 - h); if (left) g.scale(-1, 1); g.globalAlpha = .9; g.drawImage(pr, -w / 2, 0, w, h); g.restore(); };
     shore(830, 330, true); shore(905, 235, true); shore(1700, 250); shore(1620, 175);
     // the sea and the sun's path on it
-    g.fillStyle = line(g, 0, hz, 0, H, [[0, "#8a4a67"], [.14, "#5a3454"], [.5, "#2a1c38"], [1, "#130d1c"]]); g.fillRect(0, hz, W, H - hz);
-    g.fillStyle = "rgba(255,214,176,.8)"; g.fillRect(0, hz, W, 1.5);
-    for (let i = 0; i < 330; i++) { const t = Math.pow(rnd(), 1.6), y = hz + 4 + t * 330, spread = 60 + t * 250, x = sx + (rnd() + rnd() - 1) * spread, w = (10 + rnd() * 60) * (.5 + t); g.fillStyle = `rgba(255,${190 - t * 60 | 0},${150 - t * 10 | 0},${((1 - t) * (.12 + rnd() * .5)).toFixed(3)})`; g.fillRect(x - w / 2, y, w, 1 + t * 2.4); }
-    for (let i = 0; i < 260; i++) { const t = rnd(), w = 20 + rnd() * 90; g.fillStyle = `rgba(255,170,170,${(.02 + rnd() * .05).toFixed(3)})`; g.fillRect(rnd() * W, hz + 6 + t * 370, w, 1); }
+    g.fillStyle = line(g, 0, hz, 0, H, [[0, "#3a45b8"], [.14, "#232a7c"], [.5, "#12153f"], [1, "#070818"]]); g.fillRect(0, hz, W, H - hz);
+    g.fillStyle = "rgba(190,214,255,.8)"; g.fillRect(0, hz, W, 1.5);
+    for (let i = 0; i < 330; i++) { const t = Math.pow(rnd(), 1.6), y = hz + 4 + t * 330, spread = 60 + t * 250, x = sx + (rnd() + rnd() - 1) * spread, w = (10 + rnd() * 60) * (.5 + t); g.fillStyle = `rgba(255,${150 - t * 30 | 0},${230 - t * 10 | 0},${((1 - t) * (.12 + rnd() * .5)).toFixed(3)})`; g.fillRect(x - w / 2, y, w, 1 + t * 2.4); }
+    for (let i = 0; i < 260; i++) { const t = rnd(), w = 20 + rnd() * 90; g.fillStyle = `rgba(120,140,255,${(.02 + rnd() * .05).toFixed(3)})`; g.fillRect(rnd() * W, hz + 6 + t * 370, w, 1); }
+    // a retro grid that runs to the horizon under the sun
+    g.save(); g.beginPath(); g.rect(0, hz + 1, W, H - hz); g.clip(); g.lineWidth = 1.6;
+    for (let i = -46; i <= 46; i++) { g.strokeStyle = "rgba(112,150,255,.34)"; g.beginPath(); g.moveTo(sx + i * 26, hz); g.lineTo(sx + i * 260, H); g.stroke(); }
+    for (let i = 1; i < 17; i++) { const y = hz + (H - hz) * Math.pow(i / 16, 2.3); g.strokeStyle = `rgba(112,150,255,${(.16 + i * .02).toFixed(2)})`; g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
+    g.restore();
     // quiet edges, so white text reads anywhere on it
-    g.fillStyle = line(g, 0, H * .62, 0, H, [[0, "rgba(16,10,24,0)"], [1, "rgba(16,10,24,.86)"]]); g.fillRect(0, H * .62, W, H * .38);
-    g.fillStyle = line(g, 0, 0, 0, 240, [[0, "rgba(16,10,24,.55)"], [1, "rgba(16,10,24,0)"]]); g.fillRect(0, 0, W, 240);
+    g.fillStyle = line(g, 0, H * .62, 0, H, [[0, "rgba(8,9,30,0)"], [1, "rgba(8,9,30,.86)"]]); g.fillRect(0, H * .62, W, H * .38);
+    g.fillStyle = line(g, 0, 0, 0, 240, [[0, "rgba(8,9,30,.55)"], [1, "rgba(8,9,30,0)"]]); g.fillRect(0, 0, W, 240);
     const d = g.getImageData(0, 0, W, H); for (let i = 0; i < d.data.length; i += 4) { const e = (rnd() - .5) * 7; d.data[i] += e; d.data[i + 1] += e; d.data[i + 2] += e; } g.putImageData(d, 0, 0); // grain: no bands
     files["scene.jpg"] = c.toDataURL("image/jpeg", .9).split(",")[1];
   }
   { // The palm in front: it slides a little as pages open.
-    const [c, g, W, H] = canvas(560, 1200); g.drawImage(pr, 0, 0, 560, 1200); g.globalCompositeOperation = "source-in"; g.fillStyle = line(g, 0, 0, 0, H, [[0, "#1b1226"], [1, "#0d0814"]]); g.fillRect(0, 0, W, H); png("palm", c);
+    const [c, g, W, H] = canvas(560, 1200); g.drawImage(pr, 0, 0, 560, 1200); g.globalCompositeOperation = "source-in"; g.fillStyle = line(g, 0, 0, 0, H, [[0, "#171a48"], [1, "#07081c"]]); g.fillRect(0, 0, W, H); png("palm", c);
   }
   { // Darkness at the stage's foot and left edge, over the preview
     const [c, g, W, H] = canvas(640, 560), d = g.createImageData(W, H);
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const b = Math.max(0, (y / H - .62) / .36), l = Math.max(0, 1 - x / W / .16), t = Math.max(0, 1 - y / H / .12); const a = 1 - (1 - .88 * b * b * (3 - 2 * b)) * (1 - .45 * l * l) * (1 - .25 * t); const i = (y * W + x) * 4; d.data[i] = 14; d.data[i + 1] = 9; d.data[i + 2] = 21; d.data[i + 3] = a * 255 + rnd() - .5; }
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const b = Math.max(0, (y / H - .62) / .36), l = Math.max(0, 1 - x / W / .16), t = Math.max(0, 1 - y / H / .12); const a = 1 - (1 - .88 * b * b * (3 - 2 * b)) * (1 - .45 * l * l) * (1 - .25 * t); const i = (y * W + x) * 4; d.data[i] = 8; d.data[i + 1] = 9; d.data[i + 2] = 30; d.data[i + 3] = a * 255 + rnd() - .5; }
     g.putImageData(d, 0, 0); png("shade", c);
   }
   const rr = (g, x, y, w, h, r) => { g.beginPath(); g.roundRect(x, y, w, h, r); };
@@ -62,16 +67,16 @@ async function draw({ themes, palmL, palmR, mark }) {
     { const [c, g, W, H] = canvas(PW, PH); g.fillStyle = line(g, 0, 0, W, 0, [[0, t.a], [1, mix(t.a, t.b, .55)]]); rr(g, 0, 0, W, H, H * .24); g.fill(); g.fillStyle = line(g, 0, 0, 0, H, [[0, "rgba(255,255,255,.22)"], [.5, "rgba(255,255,255,0)"]]); g.fill(); png("pill-" + t.id, c); }
     { const [c, g, W, H] = canvas(.040 * K, .0225 * K); g.fillStyle = line(g, 0, 0, W, 0, [[0, t.bar], [1, t.bar2]]); rr(g, 0, 0, W, H, H / 2); g.fill(); png("dot-" + t.id, c); g.fillStyle = "#fff"; g.beginPath(); g.arc(W - H / 2, H / 2, H * .36, 0, 7); g.fill(); png("on-" + t.id, c); }
   }
-  for (const [n, track, x, knob] of [["off", "rgba(255,255,255,.17)", 0, "#b9aec2"], ["on-sel", "#1a1022", 1, "#fff"], ["off-sel", "rgba(26,16,34,.34)", 0, "#fff"]]) { const [c, g, W, H] = canvas(.040 * K, .0225 * K); g.fillStyle = track; rr(g, 0, 0, W, H, H / 2); g.fill(); g.fillStyle = knob; g.beginPath(); g.arc(x ? W - H / 2 : H / 2, H / 2, H * .36, 0, 7); g.fill(); png(n, c); }
+  for (const [n, track, x, knob] of [["off", "rgba(255,255,255,.17)", 0, "#c9cef5"], ["on-sel", "#0c0e2b", 1, "#fff"], ["off-sel", "rgba(12,14,43,.34)", 0, "#fff"]]) { const [c, g, W, H] = canvas(.040 * K, .0225 * K); g.fillStyle = track; rr(g, 0, 0, W, H, H / 2); g.fill(); g.fillStyle = knob; g.beginPath(); g.arc(x ? W - H / 2 : H / 2, H / 2, H * .36, 0, 7); g.fill(); png(n, c); }
   [.030, .046, .064, .090, .124].forEach((w, i) => { const [c, g, W, H] = canvas(w * K, .030 * K); g.fillStyle = "rgba(255,255,255,.13)"; rr(g, 1.5, 1.5, W - 3, H - 3, H * .24); g.fill(); g.strokeStyle = "rgba(255,255,255,.30)"; g.lineWidth = 1.5; g.stroke(); png("key" + i, c); });
-  { const [c, g, W, H] = canvas(.50 * K, .112 * K), m = .010 * K; g.shadowColor = "rgba(8,4,14,.7)"; g.shadowBlur = m; g.fillStyle = "rgba(24,17,33,.96)"; rr(g, m, m, W - 2 * m, H - 2 * m, .014 * K); g.fill(); png("card", c); }
-  { const s = K / 1080, [c, g, W, H] = canvas(280 * s, 46 * s); g.imageSmoothingQuality = "high"; g.drawImage(mk, 0, 0, H, H); g.fillStyle = "#fff6ef"; g.font = `600 ${23 * s}px Bahnschrift`; g.textBaseline = "middle"; g.fillText("VicePeds", 58 * s, 24 * s); png("logo", c); const [c2, g2] = canvas(.076 * K, .076 * K); g2.imageSmoothingQuality = "high"; g2.drawImage(mk, 0, 0, c2.width, c2.height); png("mark", c2); }
+  { const [c, g, W, H] = canvas(.50 * K, .112 * K), m = .010 * K; g.shadowColor = "rgba(8,9,30,.7)"; g.shadowBlur = m; g.fillStyle = "rgba(20,23,58,.96)"; rr(g, m, m, W - 2 * m, H - 2 * m, .014 * K); g.fill(); png("card", c); }
+  { const s = K / 1080, [c, g, W, H] = canvas(280 * s, 46 * s); g.imageSmoothingQuality = "high"; g.drawImage(mk, 0, 0, H, H); g.fillStyle = "#f4f5ff"; g.font = `600 ${23 * s}px Bahnschrift`; g.textBaseline = "middle"; g.fillText("VicePeds Continued", 58 * s, 24 * s); png("logo", c); const [c2, g2] = canvas(.076 * K, .076 * K); g2.imageSmoothingQuality = "high"; g2.drawImage(mk, 0, 0, c2.width, c2.height); png("mark", c2); }
   { // The menu's mouse pointer, for where the game hides the real one: its tip 0.1067 of the width and 0.06 of the height in.
     const H = .030 * K, [c, g, W] = canvas(.75 * H, H), s = H * .84, ox = .08 * H, oy = .06 * H, pts = [[0, 0], [0, .8], [.21, .63], [.35, .94], [.49, .88], [.36, .58], [.62, .58]];
     g.beginPath(); pts.forEach(([x, y], i) => g[i ? "lineTo" : "moveTo"](ox + x * s, oy + y * s)); g.closePath(); g.lineJoin = "round";
-    g.shadowColor = "rgba(8,4,14,.6)"; g.shadowBlur = .10 * H; g.shadowOffsetY = .03 * H; g.fillStyle = "#1a1022"; g.fill(); g.shadowColor = "transparent";
-    g.lineWidth = .07 * H; g.strokeStyle = "#1a1022"; g.stroke(); g.fillStyle = line(g, 0, oy, 0, oy + s, [[0, "#ffffff"], [1, "#f3e6ee"]]); g.fill(); png("pointer", c); }
-  for (const [n, color] of [["search", "#d6cbdb"], ["search-ink", "#1a1022"]]) { // the search's magnifier, on a dark row and on the selection
+    g.shadowColor = "rgba(8,9,30,.6)"; g.shadowBlur = .10 * H; g.shadowOffsetY = .03 * H; g.fillStyle = "#0c0e2b"; g.fill(); g.shadowColor = "transparent";
+    g.lineWidth = .07 * H; g.strokeStyle = "#0c0e2b"; g.stroke(); g.fillStyle = line(g, 0, oy, 0, oy + s, [[0, "#ffffff"], [1, "#c9cef5"]]); g.fill(); png("pointer", c); }
+  for (const [n, color] of [["search", "#c9cef5"], ["search-ink", "#0c0e2b"]]) { // the search's magnifier, on a dark row and on the selection
     const [c, g, W] = canvas(.030 * K, .030 * K); g.strokeStyle = color; g.lineCap = "round"; g.lineWidth = W * .11;
     g.beginPath(); g.arc(W * .42, W * .42, W * .26, 0, 7); g.stroke(); g.beginPath(); g.moveTo(W * .62, W * .62); g.lineTo(W * .86, W * .86); g.stroke(); png(n, c); }
   const g = document.createElement("canvas").getContext("2d"); g.font = "600 1000px 'Segoe UI'";

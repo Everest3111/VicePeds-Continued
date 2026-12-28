@@ -11,7 +11,7 @@
   <a href="#troubleshooting">Troubleshooting</a>
 </p>
 
-![The VicePeds menu in front of a Vice City sunset](docs/images/Spiderman-Preview-Menu.png)
+![The VicePeds Continued menu in front of a retro sunset](docs/images/menu-main.jpg)
 ![Spiderman In Game](docs/images/Spiderman-In-The-World.png)
 
 > **This is a fork.** VicePeds is made by [FrosttysBots](https://github.com/FrosttysBots/VicePeds), who has no time for it any more and

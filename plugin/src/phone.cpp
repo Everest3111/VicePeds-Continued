@@ -121,7 +121,7 @@ void readKeys() {
     g_keys = keysFor("DpadUp", VK_UP, &found);
     char line[160];
     snprintf(line, sizeof line, "VicePeds: phone: %zu key%s kept from the game while you are another character%s", g_keys.size(),
-             g_keys.size() == 1 ? "" : "s", found ? "" : " (no DpadUp in VODKA's bindings: Up)");
+             g_keys.size() == 1 ? "" : "s", found ? "" : " (no DpadUp in the bindings: Up)");
     logLine(line);
 }
 

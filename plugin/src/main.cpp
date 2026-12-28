@@ -83,17 +83,17 @@ int g_location = 0;  // top left
 
 // The menu's colors: the title bar, and the accent of the selected row, values and buttons. 0xRRGGBBAA.
 // A color theme: the neon gradient (bar to bar2) of title bars, lines and the selection, and the accent colors of
-// text. Vice Nights, the first, is the default.
+// text. Blurple Retro, the first, is the default.
 struct Theme {
     const wchar_t* id;
     const char* label;
     uint32_t bar, bar2, accent, accent2;
 };
 const Theme kThemes[] = {
+    {L"blurple_retro", "Blurple Retro", 0x5865F2FF, 0x4FD8FFFF, 0x7C88FFFF, 0xB9C6FFFF},
     {L"vice_nights", "Vice Nights", 0xFF2E88FF, 0x22D3EEFF, 0xFF7AC0FF, 0x6FF3FFFF},
     {L"ocean_drive", "Ocean Drive Sunset", 0xFF6B35FF, 0xFF2E88FF, 0xFFB36BFF, 0xFF8AC6FF},
     {L"miami_teal", "Miami Teal", 0x14B8A6FF, 0xF472B6FF, 0x5CF2DAFF, 0xFF9AD5FF},
-    {L"palm_purple", "Palm Purple", 0x8B5CF6FF, 0xFF2E88FF, 0xC4A8FFFF, 0xFF8AC6FF},
     {L"crimson", "Crimson", 0x9A1F3AFF, 0xE0457BFF, 0xFF6F96FF, 0xFFA0BCFF},
     {L"vice_pink", "Vice Pink", 0xC2187AFF, 0xFF5FB8FF, 0xFF85CCFF, 0xFFB8E2FF},
     {L"sunset", "Sunset Orange", 0xC2501AFF, 0xFF9A3DFF, 0xFFA466FF, 0xFFD0A0FF},
@@ -101,11 +101,11 @@ const Theme kThemes[] = {
     {L"green", "Green", 0x2E7D32FF, 0x7CF08AFF, 0x82F08CFF, 0xC0FFC8FF},
     {L"teal", "Teal", 0x00796BFF, 0x2DE2D0FF, 0x5CF2DAFF, 0xB0FFF4FF},
     {L"ocean", "Ocean Blue", 0x1565C0FF, 0x4FC3FFFF, 0x74C3FFFF, 0xC0E4FFFF},
-    {L"purple", "Purple", 0x5E35B1FF, 0xA67CFFFF, 0xBCA2FFFF, 0xDCD0FFFF},
+    {L"night_blue", "Night Blue", 0x2A48B8FF, 0x7C9CFFFF, 0x93B0FFFF, 0xCFDCFFFF},
     {L"graphite", "Graphite", 0x3A3F47FF, 0x8A929EFF, 0xD0D6DEFF, 0xF0F2F5FF},
 };
 constexpr int kThemeCount = static_cast<int>(std::size(kThemes));
-int g_theme = 0;  // Vice Nights
+int g_theme = 0;  // Blurple Retro
 
 bool g_adjustCamera = false;
 bool g_previewOn = true;  // the live character preview beside the list
@@ -138,8 +138,8 @@ const char* kDefaultIni =
     "style=fullscreen\r\n"
     "; location: top_left, top_center, top_right, middle_left, center, middle_right, bottom_left,\r\n"
     ";           bottom_center or bottom_right\r\n"
-    "; color: vice_nights, ocean_drive, miami_teal, palm_purple, crimson, vice_pink, sunset, gold, green,\r\n"
-    ";        teal, ocean, purple or graphite\r\n"
+    "; color: blurple_retro, vice_nights, ocean_drive, miami_teal, crimson, vice_pink, sunset, gold, green,\r\n"
+    ";        teal, ocean, night_blue or graphite\r\n"
     "location=top_left\r\n"
     "color=vice_nights\r\n"
     "; preview: 1 shows the highlighted character beside the list, 0 turns it off\r\n"
@@ -166,13 +166,13 @@ bool isPadKey(DWORD key) { return key >= VK_GAMEPAD_A && key <= VK_GAMEPAD_RIGHT
 const char* whyNotBindable(DWORD key) {
     if (isPadKey(key) || key < VK_BACK || key >= 256) return "Keyboard keys only";
     switch (key) {
-    case VK_F5: return "VODKA uses F5 (on-foot toggle)";
-    case VK_F6: return "VODKA uses F6 (cursor lock)";
-    case VK_F7: return "VODKA uses F7 (first person)";
-    case VK_F8: return "VODKA uses F8 (vehicle camera)";
-    case VK_F9: return "VODKA uses F9 (performance HUD)";
-    case VK_F10: return "VODKA uses F10 (its settings)";
-    case VK_OEM_4: case VK_OEM_6: return "VODKA uses [ and ] (aim sensitivity)";
+    case VK_F5: return "F5 is taken (on-foot toggle)";
+    case VK_F6: return "F6 is taken (cursor lock)";
+    case VK_F7: return "F7 is taken (first person)";
+    case VK_F8: return "F8 is taken (vehicle camera)";
+    case VK_F9: return "F9 is taken (performance HUD)";
+    case VK_F10: return "F10 is taken (its settings)";
+    case VK_OEM_4: case VK_OEM_6: return "[ and ] are taken (aim sensitivity)";
     case VK_ESCAPE: return "Esc cancels";
     case VK_INSERT: return "Insert reloads plugins";
     case VK_OEM_3: return "` opens the console";
@@ -234,7 +234,7 @@ void loadSettings() {
             WritePrivateProfileStringW(L"keys", b.id, std::to_wstring(b.key).c_str(), g_iniPath.c_str());
         }
     }
-    if (!moved.empty()) notifyf("VODKA uses F5 to F10 itself (F6 unlocks the cursor): %s", moved.c_str());
+    if (!moved.empty()) notifyf("F5 to F10 are taken (F6 unlocks the cursor): %s", moved.c_str());
     // Two actions on one key: back to the default keys rather than guess which one was meant.
     bool same = false;
     for (int i = 0; i < kBindCount; i++)
@@ -297,9 +297,9 @@ std::string keyName(DWORD vk) {
 
 // What else opens on a key while the menu is closed (from ViceHook's README), for the Open menu key.
 const char* alsoUsedBy(DWORD vk) {
-    if (vk >= VK_F1 && vk <= VK_F3) return "VIctory (another Xbox layer)";
+    if (vk >= VK_F1 && vk <= VK_F3) return "other tools";
     if (vk == VK_F4) return "ViceMenu";
-    if (vk >= VK_F5 && vk <= VK_F10) return "larp / VODKA";
+    if (vk >= VK_F5 && vk <= VK_F10) return "the game's own hotkeys";
     if (vk == VK_F11) return "the Garage mod";
     if (vk == VK_F12) return "ViceHook's templates";
     return nullptr;
@@ -1233,7 +1233,7 @@ float glide(style::Glide& g, float target, float quickness = 18) {
     return g.to(target, g_seconds, quickness);
 }
 
-constexpr uint32_t kWhite = 0xFBF6F9FF, kSoft = 0xD6CBDBFF, kDim = 0x9D90A8FF, kInk = 0x1A1022FF;
+constexpr uint32_t kWhite = 0xF4F5FFFF, kSoft = 0xC9CEF5FF, kDim = 0x9BA3D6FF, kInk = 0x0C0E2BFF;
 uint32_t faint(uint32_t rgba, float solid) { return style::alpha(rgba, static_cast<uint8_t>(static_cast<float>(rgba & 0xFF) * solid)); }
 
 // One row: the label, then from the right edge in: an arrow, a theme's colors, a switch or a value. Sizes are of the
@@ -1394,16 +1394,16 @@ void drawFullscreen(const Page& p, const Theme& theme) {
     } else {
         // The scene covers the window whatever its shape; the palm in front slides a little as pages open.
         const float wide = (16.f / 9) * u, sw = std::max(1.f, wide), sh = std::max(1.f, 1 / wide);
-        if (!style::image("scene", 1 - sw, (1 - sh) / 2, sw, sh)) style::rect(0, 0, 1, 1, 0x2A1C38FF);
+        if (!style::image("scene", 1 - sw, (1 - sh) / 2, sw, sh)) style::rect(0, 0, 1, 1, 0x23276AFF);
         const float palm = glide(g_view.palm, static_cast<float>(g_stack.size() - 1) * 0.022f, 7);
         style::image("palm", 1 - (0.36f + palm) * u, 0.10f, 0.42f * u, 0.90f);
     }
     // The panel, and its shadow on the stage.
-    style::rect(0, 0, panel, 1, 0x15101CFA);
+    style::rect(0, 0, panel, 1, 0x101230FA);
     for (int i = 0; i < 10; i++) style::rect(panel + 0.004f * u * static_cast<float>(i), 0, 0.004f * u, 1, static_cast<uint32_t>(0x50 - i * 8));
 
     const float enter = glide(g_view.enter, 1, 14), slide = (1 - enter) * 0.030f * u * g_view.from;
-    if (!style::image("logo", pad, 0.026f, 0.2557f * u, 0.042f)) style::text("VicePeds", pad, 0.048f, 0.022f, kWhite);
+    if (!style::image("logo", pad, 0.026f, 0.2557f * u, 0.042f)) style::text("VicePeds Continued", pad, 0.048f, 0.022f, kWhite);
     const std::string place = placeOf(p);
     style::text(style::fit(p.title, 0.044f, panel - pad * 2 - style::textWidth(place, 0.019f)), pad + slide, 0.118f, 0.044f, faint(kWhite, enter));
     style::text(place, panel - pad, 0.126f, 0.019f, kDim, 2);
@@ -1476,7 +1476,7 @@ void drawWindow(const Page& p, const Theme& theme) {
     const float x = (box && loc.col == 2) ? x0 + boxW : x0, boxX = loc.col == 2 ? x0 : x0 + w;
     const float y = loc.row == 0 ? margin * 1.6f : loc.row == 1 ? (1 - h) / 2 : 1 - h - margin;
 
-    style::rect(x, y, w, h, 0x15101CF7);
+    style::rect(x, y, w, h, 0x101230F7);
     style::rect(x, y, w, 0.003f, theme.accent);
     const float enter = glide(g_view.enter, 1, 14), slide = (1 - enter) * 0.020f * u * g_view.from;
     const std::string place = placeOf(p);
@@ -1509,7 +1509,7 @@ void drawWindow(const Page& p, const Theme& theme) {
     const float strip = 0.052f, t = 0.0014f;
     style::rect(boxX, y, boxW, 0.003f, theme.accent);
     style::rect(loc.col == 2 ? boxX : boxX + boxW - t * u, y, t * u, h, 0xFFFFFF30);
-    style::rect(boxX, y + h - strip, boxW, strip, 0x15101CF0);
+    style::rect(boxX, y + h - strip, boxW, strip, 0x101230F0);
     style::text(style::fit(previewStatus(item), 0.0185f, boxW - 0.03f * u), boxX + boxW / 2, y + h - strip / 2, 0.0185f, item && item->model ? kWhite : kDim, 1);
     preview::setBox(boxX, y + 0.02f, boxW, h - strip - 0.04f);
 }
