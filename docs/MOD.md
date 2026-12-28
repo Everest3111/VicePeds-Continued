@@ -44,8 +44,8 @@ The main page shows who you are now. It has these items:
     near word counts, with up to 1 letter wrong in words of 3-4 letters, 2 in 5-7 and 3 in longer ones (wrong, missing,
     extra or two swapped), shown under "Did you mean". `plugin/src/search.cpp`, tested on every name by `tests/searchtest.cpp`.
   - **Use the mouse** (on by default, `mouse` in the ini's `[menu]`): point at a row to pick it, click to select, right click
-    to go back, the wheel scrolls the list and the scroll bar can be dragged. While the game hides its pointer (VODKA's mouse
-    look), the menu draws its own and the camera stays still; with the pointer unlocked (F6 in VODKA) the real one is used.
+    to go back, the wheel scrolls the list and the scroll bar can be dragged. While the game hides its pointer (mouse
+    look), the menu draws its own and the camera stays still; with the pointer unlocked the real one is used.
     While the menu is open, clicks and the wheel don't reach the game. ViceHook gives plugins no mouse, so
     `plugin/src/mouse.cpp` reads it with a low-level mouse hook that runs only while the menu is open and the game is in front.
   - **Message when you load in**: the notice at the top of the screen with the mod's name and the key that opens the

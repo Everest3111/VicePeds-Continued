@@ -11,13 +11,14 @@ README = """VicePeds {v}: the mod
 ===================
 
 1. Close the game.
-2. Copy everything inside the "mods" folder of this zip into VODKA's mods folder:
-       %LOCALAPPDATA%\\VODKA\\mods
-   (paste that line in File Explorer's address bar). ViceHook.dll must be there too:
+2. Copy everything inside the "mods" folder of this zip into the mods folder your game uses,
+   the one ViceHook.dll is in.
+   Get ViceHook here:
        https://github.com/0x000NULL/vicehook/releases
 3. Start the game and press F3.
 
-Characters (.character files) go into mods\\Custom Characters. The VicePeds Importer makes them.
+Characters (.character files) go into mods\\Custom Characters. The ViceDynamics Importer makes them:
+       https://github.com/Everest3111/ViceDynamics
 
 The full guide: https://github.com/Everest3111/VicePeds-Continued
 """.replace("{v}", VERSION)

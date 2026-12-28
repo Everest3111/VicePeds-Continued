@@ -1,13 +1,13 @@
 # New characters: mods\Custom Characters
 
-Drop a `.character` file into `VODKA\mods\Custom Characters` and the next start of the game has that person in it, with a
+Drop a `.character` file into `mods\Custom Characters` and the next start of the game has that person in it, with a
 model, skeleton, outfit and images of their own. Nobody is replaced. Take the file out and they are gone.
 
 | Part | What it does |
 | --- | --- |
-| `make.py` | Makes a `.character` file from the importer's `.glb` (the **Save as new character** button), or from the character installed in Jason's place (`--installed`, `--shelf`). Builds with `tools/zdd/build.py`, as Install does, then gives everything names made from the character's id. Puts the loader in VODKA's mods folder when it is missing or older. |
+| `make.py` | Makes a `.character` file from the importer's `.glb` (the **Save as new character** button), or from the character installed in Jason's place (`--installed`, `--shelf`). Builds with `tools/zdd/build.py`, as Install does, then gives everything names made from the character's id. Puts the loader in the game's `mods` folder when it is missing or older. |
 | `loader/` | `CustomCharacters.exe` (Rust). Merges the folder's files into `mods\rpf\common.rpf` and `mods\rpf\data\ttdb\ui\platform.ttpf`. `load` does that; `check` only reads files and says if they are good. |
-| `loader/CustomCharacters.cpp` | `mods\CustomCharacters.dll`. VODKA loads the .dll mods by name before the game, so this runs the loader before `vicerpf_mods.dll` lists `mods\rpf`. |
+| `loader/CustomCharacters.cpp` | `mods\CustomCharacters.dll`. The .dll mods are loaded by name before the game, so this runs the loader before `vicerpf_mods.dll` lists `mods\rpf`. |
 | `outfit.py`, `store.py`, `hashes.py` | Parts of `make.py`: the outfit file, the image store, and the game's hashes of names. |
 
 Times: 2 characters 0.3 s, 26 characters 0.8 s, nothing changed 0.02 s.

@@ -10,7 +10,7 @@ own textures. Lucia can't be replaced yet.
 ## Run
 
 Needs Node.js. Installing into the game also needs Python 3.10 or newer with Pillow (`python -m pip install pillow`),
-the game folder VODKA's launcher uses, and about 7 GB free.
+the game folder, and about 7 GB free.
 
 ```
 npm install
@@ -42,7 +42,7 @@ down where that is, see `useWork` in `electron/settings.cjs`).
    **Game animations** (A) plays the game's own animations on it, see below.
 5. **Install…** puts the character into the game. Close the game first. It takes a minute or two: it combines the
    textures, builds the game's files, packs them, reads them back to check them, and only then changes anything in
-   VODKA's `mods\rpf`. The same window has **Back to normal Jason**, and **Bring back …** for the character before
+   the game's `mods\rpf`. The same window has **Back to normal Jason**, and **Bring back …** for the character before
    this one. One earlier character is kept; the window says so before it deletes an older one.
 6. **Export…** saves a `.glb`, named from the model (`average_man.glb`). The Save dialog opens in the Custom Characters
    folder (see Settings), where the plugin's menu lists it as "Average Man".
@@ -66,7 +66,7 @@ ruler shows its height (pink) against the game character's (aqua).
 | , | settings |
 | ? | the shortcut list |
 
-**Save as new character** (in the Install window) makes a new person instead of replacing Jason: a `.character` file in VODKA's
+**Save as new character** (in the Install window) makes a new person instead of replacing Jason: a `.character` file in the game's
 `mods\Custom Characters`, which the game loads at its next start. The game may stay open while it saves. See
 [tools/characters](../tools/characters/README.md).
 
@@ -74,10 +74,10 @@ ruler shows its height (pink) against the game character's (aqua).
 
 The cog at the top right, or the comma key.
 
-- **Game folder** and **VODKA folder**: found by themselves (the game folder is the one VODKA's launcher uses). Choose them if they
+- **Game folder** and the folder with `mods` in it: found by themselves. Choose them if they
   are somewhere else.
-- **Custom Characters folder**: where **Save as new character** and **Export** put their files. It is VODKA's `mods\Custom Characters`
-  until you choose another. Choosing VODKA's folder or its `mods` folder means the one inside. The game only loads characters from a
+- **Custom Characters folder**: where **Save as new character** and **Export** put their files. It is `mods\Custom Characters`
+  until you choose another. Choosing the folder above it or the `mods` folder means the one inside. The game only loads characters from a
   folder of that name in the mods folder, and the window says so when you choose one elsewhere.
 - **Export straight into that folder**: Export saves without asking. A file of the same name is kept: the new one gets a number.
 - **Game skeleton / Height to start with**, for when the importer opens.
@@ -220,7 +220,7 @@ lose the smallest ones.
   (Jason, Spider-Man, an Optimus Prime, and an FBX) were rigged in the app; Jason's was then built into a `.character` file, which passed
   its checks. Compared with the rigs they came with, Jason and Spider-Man share 84 to 88% of their weights. Optimus needs his dots
   moved by hand. Not seen in the game yet.
-- Installing, worked through the app's own buttons into a stand-in VODKA folder: a rigged FBX from Meshy (no
+- Installing, worked through the app's own buttons into a stand-in folder: a rigged FBX from Meshy (no
   textures), a .glb with 16 textures, and Jason's SixNG export (14 materials, 40 textures, 370 bones joined into 210).
   Also bringing back, normal Jason, and the game being open before and during an install.
 - In the game: the .glb with 16 textures (the same files, put in by hand).

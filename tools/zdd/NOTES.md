@@ -9,7 +9,7 @@ Layout details are from vicerpf's `docs/FORMAT.md` ("Models"); the findings belo
 ```
 python -I tools/zdd/build.py <character.glb> --target jason --game "C:\Games\GTA6\GTA6 Xbox" --mod <mod folder> [--hide-face] [--keep-shape]
 vicerpf mod check "C:\Games\GTA6\GTA6 Xbox" <mod folder>
-vicerpf mod pack  "C:\Games\GTA6\GTA6 Xbox" <mod folder> -o <VODKA mods>\rpf
+vicerpf mod pack  "C:\Games\GTA6\GTA6 Xbox" <mod folder> -o <mods folder>\rpf
 ```
 
 - `<character.glb>` is what the importer exports (the character on the game skeleton).
@@ -145,8 +145,8 @@ and 128 app tests pass, including two new ones. It's MIT, so the patch could be 
 ## In-game test installed (2026-12-15)
 
 Lucia's head on Jason (`work/writer/mod_lucia_head_on_jason`, built with `--hide-face`) packed into
-`%LOCALAPPDATA%\VODKA\mods\rpf\packs.rpf` (4.8 GB), with `vicerpf_mods.dll` built from
-`external/vicerpf/tools/modloader` into `build/modloader/Release` (its test harness passes for larp) and
+`<mods folder>\rpf\packs.rpf` (4.8 GB), with `vicerpf_mods.dll` built from
+`external/vicerpf/tools/modloader` into `build/modloader/Release` (its test harness passes) and
 copied into the mods folder. All 23 entries read back identical from the installed archive. The loader logs
 to `mods\vicerpf_mods.log`. To remove the test: delete `mods\rpf` (and `vicerpf_mods.dll` if no other
 rebuilt archive is wanted).
@@ -210,7 +210,7 @@ has his own face and his eyes, though the installed mod blanks his eyes. The loa
 opens), and the rebuilt archive holds the new head and the blank eyes (checked by reading them back). Its log has
 only 49 `ReadFile` reads, none in the rebuilt `metapeds_player.rpf` (it moved to the end, `0x11A070000`): resources
 come through DirectStorage, which the loader doesn't log. So either the game never reads our copy of
-`metapeds_player.rpf` under VODKA, or the face it draws doesn't come from those files. Leads:
+`metapeds_player.rpf`, or the face it draws doesn't come from those files. Leads:
 - the face engine: `face_engine.rpf/player_story000_01_head_mr1_cau_000_m.zfc` and 4–5 MB compute graphs
   (`facial_compute_graphs.rpf/player_story000_01_head_mr1_cau_000_m.zcgc`, `player_story000_01.zcgc`, and a
   `..._cau_001_m` head that has graphs but no model) may build the face;
@@ -218,15 +218,15 @@ come through DirectStorage, which the loader doesn't log. So either the game nev
   `cs_jason_hairflow` (inventory), so hiding the player hair pieces can't show anything.
 - A decisive test: blank a piece he visibly wears that the face engine can't touch (`cs_jason_hairflow_mr1_000/001`
   and `hairflow_mr1_024`). Gone in game: the loader works and the face is the problem. Still there: the game doesn't
-  read our archive under VODKA.
+  read our archive.
 
-**The menu key was F6**, which is also VODKA's cursor lock/unlock hotkey (VODKA reads its hotkeys itself, so
+**The menu key was F6**, which is also a cursor lock/unlock hotkey (read outside the game, so
 `blockGameKey` can't keep them): every press toggled the mouse cursor. The menu now opens with F3, F5–F10 and [ ]
 are refused as menu keys, and a saved F6 is moved to F3 on load.
 
 **Update, same day: the loader works.** A closer screenshot of the Lucia-head test shows Jason with **no eyes**
 (closed lids, skin where the eyes were): the blank eye parts in our archive were drawn, so the game reads our
-`packs.rpf` and our `metapeds_player.rpf` under VODKA. His face is still his own, so the head part is not what
+`packs.rpf` and our `metapeds_player.rpf`. His face is still his own, so the head part is not what
 draws his face: the face engine (above) does. The original `+hi` head has 8,983 vertices; the base 2,958 (and
 1,680 at its second level); `+lo` 599.
 
@@ -253,12 +253,12 @@ of each (the jeans have tangent slot 9 and their `+lo` only 4 influences; the wr
 errors. They show only while he wears those jeans (owned: inventory item `0x0B1BCE4D`, kit `0xC9FD268A`).
 
 **Launch crashes, and the loader fix (2026-12-15).** From the install of `vicerpf_mods.dll` on, 4 of 6 launches
-crashed at once (0xC0000005, before the title started; VODKA's launcher blames its MFG unlocker by default). In each,
+crashed at once (0xC0000005, before the title started; the launcher blames its MFG unlocker by default). In each,
 `vicerpf_mods.log` stops after `entry RVA ...`, inside the loader's scan of the game executable, which it had
 mapped with `LoadLibraryExW(LOAD_LIBRARY_AS_IMAGE_RESOURCE)` from within the DLL load notification, where the
 loader must not be called. Our copy of `tools/modloader/vicerpf_mods.cpp` now reads the executable with plain file
 reads into a buffer laid out like the image, scans it under SEH, and hooks nothing if the scan faults (the game
-then runs on its own archives). The harness passes for VIctory, larp and darner; given the real executable it
+then runs on its own archives). The harness passes; given the real executable it
 finds the same entry (0x56A1EC8), CreateFileW slot (0x6793900) and signature switch (0x8EC200) as a good launch.
 Installed; the previous DLL is in `build/previous/vicerpf_mods-before-fileread.dll`. Not yet launched.
 
@@ -467,8 +467,8 @@ request with the control installed. See the BLUF and engineering handoff.
 
 Read from files and logs only; nothing installed, built or changed.
 
-- **The store redirect reaches streamed textures.** VODKA's DirectStorage cache
-  (`%APPDATA%\app.skuza.vodka\cache\dstorage`, index.bin = 48-byte header, then 72-byte records: path hash,
+- **The store redirect reaches streamed textures.** The DirectStorage cache
+  (`<its cache>\dstorage`, index.bin = 48-byte header, then 72-byte records: path hash,
   file size, file time, offset, stored size, size, options, data offset, path length, size, checksum) holds 56
   chunks read from the rebuilt ttdb_peds_1_3.ttpf (965,491,200 bytes). It keeps BCPack chunks only. All the
   eye images are zlib, so it cannot show which eye image was read.
@@ -574,7 +574,7 @@ carrier, all 613 trousers and shorts items. `build.py <glb> --target jason --int
 **Crash at start-up, 2026-12-15 05:54:53, first launch with mod_character (cause not known).** Breakpoint 0x80000003
 at game+0x31f50, 11 s after launch, before any character was loaded. First time in launcher.log. From the code
 bytes it looks like the game's small-block allocator failing while text was parsed (a reading, not proven); the
-call stack goes through one of VODKA's hooks (vodka.exe+0x8b5bd).
+call stack goes through a hook outside the game.
 The build was checked and nothing is wrong with it: `verify --data` decodes all 80,470 entries with 0 problems; the
 kit file is byte for byte the one of mod_shapes_jeans, which worked; only the six jeans models differ from the
 game; the last seven reads in vicerpf_mods.log are modularsystem files equal to the game's. If it happens again at

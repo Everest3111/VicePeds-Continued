@@ -74,7 +74,7 @@ Its 0.15.0-rc6 has only a part of it.
 | --- | --- | --- |
 | Windows 10 or 11, 64-bit | both | |
 | Your own copy of GTA VI for Xbox Series, version **1.0.2.1** | both | Other versions won't work |
-| [VODKA](https://github.com/skuza-oss/vodka) | both | What runs the game on your PC. Start the game with it once before adding mods |
+| The game running on your PC, with a `mods` folder | both | Start the game once before adding mods |
 | [ViceHook](https://github.com/0x000NULL/vicehook/releases) 0.9.0 or newer | the mod | Loads mods like this one |
 | [Python](https://www.python.org/downloads/) 3.10 or newer, with Pillow | the importer | Builds the game files |
 | About 7 GB of free space | the importer | Only for putting a character in Jason's or Lucia's place |
@@ -85,17 +85,14 @@ Its 0.15.0-rc6 has only a part of it.
 1. **Close the game.**
 2. Install **ViceHook** by following [its own steps](https://github.com/0x000NULL/vicehook#install).
 3. Download **`VicePeds-Mod-….zip`** from the [latest release](../../releases/latest) and unzip it.
-4. Open VODKA's mods folder: paste this into File Explorer's address bar and press Enter.
-   ```
-   %LOCALAPPDATA%\VODKA\mods
-   ```
+4. Open the `mods` folder your game uses. It is the folder `ViceHook.dll` is in.
 5. Copy **everything inside the zip's `mods` folder** into it. If Windows says `vicerpf_mods.dll` is there already, replace it:
-   VicePeds' copy does the same job for other mods too, and it also works when VODKA and the game are on the same drive.
+   VicePeds' copy does the same job for other mods too, and it also works when the `mods` folder and the game are on the same drive.
 
 It should look like this:
 
 ```
-VODKA\mods\
+mods\
 ├── ViceHook.dll               from ViceHook
 ├── VicePeds.asi               the menu
 ├── CustomCharacters.dll       loads your characters when the game starts
@@ -120,7 +117,7 @@ VODKA\mods\
    anywhere (ViceDynamics was called VicePhysics before). Keep the whole folder together, because the `.exe` needs the files beside it.
 4. Open **VicePhysics Importer.exe**. Windows may say it doesn't know the app, because it isn't signed. If you trust it, choose
    **More info**, then **Run anyway**.
-5. Click the **cog** at the top right. **Game folder** and **VODKA folder** should both say *Found*. If one doesn't, click
+5. Click the **cog** at the top right. Under **Where things are**, both folders should say *Found*: the game's, and the one that has `mods` in it. If one doesn't, click
    **Choose…** and show it where.
 
 There is only this one importer now. It is made from the VicePeds Importer, so the old one isn't needed any more. Its [guide](https://github.com/Everest3111/ViceDynamics/blob/main/docs/IMPORTER.md) has the rest,
@@ -139,20 +136,20 @@ also how to make a character with the two dummies that come along.
 
 The short version of everything below. Do the [installation](#installation) once first.
 
-1. **Open the importer** and click the **cog** at the top right. Check that **Game folder** and **VODKA folder** both say
-   *Found*. If one doesn't, click **Choose…** and pick it. Your characters are saved into that VODKA folder.
+1. **Open the importer** and click the **cog** at the top right. Check that both folders under **Where things are**
+   say *Found*. If one doesn't, click **Choose…** and pick it. Your characters are saved into the `mods` folder there.
 2. **Drop your model into the importer** (`.glb`, `.fbx`, `.obj`, `.blend` and [more](#3d-models)). Drop its textures in with it
    if they aren't in the same folder.
 3. **Wait for the bar on the right to fill up.** That means the bones are matched. If your model has no skeleton, click
    **Rig it** first ([how](#if-your-model-has-no-skeleton)).
 4. **Click Install…**, type a name and click **Save as new character**. Wait until it says the character is saved.
-5. **Check the file is there.** Open your VODKA folder, then `mods\Custom Characters`. You should see
+5. **Check the file is there.** Open your `mods` folder, then `Custom Characters`. You should see
    **`Your Name.character`**. That file is your character.
 6. **Start the game** (or restart it, if it was open). Characters are only loaded when the game starts.
 7. In the game, press **F3** and open **Custom Characters**. Pick yours to play as them, or to put them in front of you.
 
 ```
-VODKA\mods\
+mods\
 ├── VicePeds.asi
 ├── CustomCharacters.dll
 ├── vicerpf_mods.dll
@@ -283,7 +280,7 @@ GTA VI. For anything else, pick the bones from the lists on the right, or let th
 
 - **Save your game before you change character.** Missions expect Jason or Lucia. Changing is only tested on foot, outside missions.
 - **Story mode only.** Don't use it online.
-- **Your game files are never changed.** Everything goes into VODKA's `mods` folder and can be taken out again.
+- **Your game files are never changed.** Everything goes into the `mods` folder and can be taken out again.
 - **Some of the game's story characters don't work.** The game refuses them or shows them with parts missing. The preview tells you
   before you pick.
 - **After a game update**, install the characters in Jason's and Lucia's places again. The importer tells you when that's needed. The mod itself may need
@@ -301,7 +298,7 @@ GTA VI. For anything else, pick the bones from the lists on the right, or let th
 
 ### Works with
 
-Tested with VODKA on game version 1.0.2.1. ViceHook also runs under larp, darner and VIctory, but VicePeds hasn't been tested there.
+Made for game version 1.0.2.1.
 Another mod that changes `packs.rpf` or `ttdb_peds_3_3.ttpf` can't be used together with a character in Jason's or Lucia's place. New characters
 don't have that problem.
 
@@ -311,13 +308,13 @@ don't have that problem.
 
 | Problem | Try this |
 | --- | --- |
-| **F3 does nothing** | Check that `ViceHook.dll` and `VicePeds.asi` are both in VODKA's `mods` folder, then look at `ViceHook.log` there |
+| **F3 does nothing** | Check that `ViceHook.dll` and `VicePeds.asi` are both in the `mods` folder, then look at `ViceHook.log` there |
 | **My character isn't in the menu** | Restart the game: new ones load when it starts. **Custom Characters** in the menu says why a file was left out, and so does `Custom Characters\loader\log.txt` |
 | **"The character loader isn't installed"** | `Custom Characters\loader\CustomCharacters.exe` is missing from the `mods` folder. Copy everything from the zip's `mods` folder again. If the file disappears, look at what your antivirus has removed |
 | **"Installing needs Python 3.10 or newer"** | Install Python with **Add python.exe to PATH** ticked, then open the importer again |
 | **"Python needs its picture library, Pillow"** | Run `python -m pip install pillow` in Command Prompt |
-| **"Your Python is the Microsoft Store version"**, or **"The archive tool stopped (carve ...): The system cannot find the path specified"** | Windows keeps what the Store's Python writes under AppData in a private copy, so the files never reach VODKA's folder. Install Python from [python.org](https://www.python.org/downloads/) with **Add python.exe to PATH** ticked, run `py -3 -m pip install pillow`, then open the importer again. The Store one can stay |
-| **The importer can't find the game or VODKA** | Click the cog, then **Choose…** beside the folder |
+| **"Your Python is the Microsoft Store version"**, or **"The archive tool stopped (carve ...): The system cannot find the path specified"** | Windows keeps what the Store's Python writes under AppData in a private copy, so the files never reach the `mods` folder. Install Python from [python.org](https://www.python.org/downloads/) with **Add python.exe to PATH** ticked, run `py -3 -m pip install pillow`, then open the importer again. The Store one can stay |
+| **The importer can't find the game or the `mods` folder** | Click the cog, then **Choose…** beside the folder |
 | **My model is white** | It has no colors in the file. Use **Fix textures** |
 | **Arms or legs bend wrong** | Check the bone list at the right, or click **Make a new rig** |
 | **Something else** | [Open an issue](../../issues). Say what you did, and add `ViceHook.log` or `%LOCALAPPDATA%\VicePeds\installer\last_error.txt`. They can have your Windows user name in them, so check first |
@@ -333,7 +330,6 @@ don't have that problem.
 - **[VicePeds](https://github.com/FrosttysBots/VicePeds)** by FrosttysBots: the mod, the importer and the idea. This fork only builds on it.
 - **[ViceHook and vicerpf](https://github.com/0x000NULL)** by Ethan Aldrich. The mod runs on the first, and the importer packs
   files with a changed copy of the second.
-- **[VODKA](https://github.com/skuza-oss/vodka)** by skuza-oss.
 - [three.js](https://threejs.org), [Electron](https://www.electronjs.org), MinHook, bcpack-rs, forge9, ViceViewerVI and ScriptHook VI's
   NativeDB, and [Kerosene](https://github.com/ACDevkit/Kerosene)'s addon header. All licences are in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 - Inspired by the Addon Peds mods for GTA V.
