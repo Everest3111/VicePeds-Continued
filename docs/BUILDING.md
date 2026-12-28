@@ -26,7 +26,7 @@ install scripts; both are needed.
 | Folder | What |
 | --- | --- |
 | `plugin/` | the F3 menu: a [ViceHook](https://github.com/0x000NULL/vicehook) plugin in C++. [docs/MOD.md](MOD.md) |
-| `importer/` | the desktop app: Electron and three.js. [importer/README.md](../importer/README.md) |
+| `importer/` | the original's desktop app: Electron and three.js. [importer/README.md](../importer/README.md). The one to use is the [ViceDynamics Importer](https://github.com/Everest3111/ViceDynamics/blob/main/docs/IMPORTER.md), made from it |
 | `tools/zdd/` | turns a fitted character into the game's model files, and installs it. [NOTES.md](../tools/zdd/NOTES.md) is the research log |
 | `tools/characters/` | makes `.character` files, and the loader that puts them in the game. [README](../tools/characters/README.md) |
 | `tools/blender/` | scripts that run inside Blender: open a `.blend`, get lost colours back |

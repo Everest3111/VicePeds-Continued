@@ -1,5 +1,8 @@
 # VicePeds Importer
 
+> This is the source of the original importer, kept for building and for its tests. To put a character into the game, use the
+> [ViceDynamics Importer](https://github.com/Everest3111/ViceDynamics/blob/main/docs/IMPORTER.md), which is made from it.
+
 Step 2 of VicePeds. A desktop app: drop in a character (OBJ, FBX, glTF and more, see Formats) and it fits the character
 onto GTA VI's skeleton, so the game's animations can drive it, and **puts it into the game in Jason's place**, with its
 own textures. Lucia can't be replaced yet.

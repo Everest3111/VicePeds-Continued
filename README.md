@@ -27,9 +27,12 @@ VicePeds is two things that work together:
 | Part | What it does |
 | --- | --- |
 | **The mod** | A menu in the game (**F3**). Turn into any of about 1,400 of the game's own characters, or into your custom ones, with a live preview before you pick. |
-| **The importer** | A Windows app. Drop in a 3D character, check how it moves, and put it into the game as a new person or in Jason's or Lucia's place. No modelling skills needed. |
+| **The importer** | The [ViceDynamics Importer](https://github.com/Everest3111/ViceDynamics/blob/main/docs/IMPORTER.md), a Windows app with its own download. Drop in a 3D character, check how it moves, and put it into the game as a new person or in Jason's or Lucia's place. No modelling skills needed. |
 
 The mod works on its own if you only want the game's own characters.
+
+**Does your character have a tail, long ears or loose hair?** [ViceDynamics](https://github.com/Everest3111/ViceDynamics) makes them move in Jason's and Lucia's place, with moving eyes and a clear
+first-person view. It is a mod of its own from the same author as this fork, and you don't need it for VicePeds or the importer.
 
 > **Story mode only.** VicePeds is for offline play with your own copy of the game. It contains no game files.
 
@@ -54,6 +57,9 @@ The numbers are reports on the [original's issues page](https://github.com/Frost
 | new | Characters got dirty and bloody | **Settings › Custom characters › Keep my character clean**, on from the start |
 
 Characters saved with an older version have to be opened in the importer and saved once more to get their own images.
+
+What happens in the importer (new images, more triangles, `KeyError`, clothes, shops and body size) comes with the next version of the ViceDynamics Importer.
+Its 0.15.0-rc6 has only a part of it.
 
 **Not solved:** #5 (changing back after an OStimGTA animation), #9 (Microsoft Defender removes the original's download; build it
 [from source](docs/BUILDING.md) if you want to be sure), #11 (the game refuses some characters).
@@ -110,14 +116,15 @@ VODKA\mods\
    ```
    python -m pip install pillow
    ```
-3. Download **`VicePeds-Importer-….zip`** from the [latest release](../../releases/latest) and unzip it
-   anywhere. Keep the whole folder together, because the `.exe` needs the files beside it.
-4. Open **VicePeds Importer.exe**. Windows may say it doesn't know the app, because it isn't signed. If you trust it, choose
+3. Download **`VicePhysics-Importer-….zip`** from [ViceDynamics](https://github.com/Everest3111/ViceDynamics/releases) and unzip it
+   anywhere (ViceDynamics was called VicePhysics before). Keep the whole folder together, because the `.exe` needs the files beside it.
+4. Open **VicePhysics Importer.exe**. Windows may say it doesn't know the app, because it isn't signed. If you trust it, choose
    **More info**, then **Run anyway**.
 5. Click the **cog** at the top right. **Game folder** and **VODKA folder** should both say *Found*. If one doesn't, click
    **Choose…** and show it where.
 
-![The importer's settings, with the game and VODKA folders at the top](docs/images/importer-settings.jpg)
+There is only this one importer now. It is made from the VicePeds Importer, so the old one isn't needed any more. Its [guide](https://github.com/Everest3111/ViceDynamics/blob/main/docs/IMPORTER.md) has the rest,
+also how to make a character with the two dummies that come along.
 
 ### Updating and removing
 
@@ -132,7 +139,7 @@ VODKA\mods\
 
 The short version of everything below. Do the [installation](#installation) once first.
 
-1. **Open VicePeds Importer.exe** and click the **cog** at the top right. Check that **Game folder** and **VODKA folder** both say
+1. **Open the importer** and click the **cog** at the top right. Check that **Game folder** and **VODKA folder** both say
    *Found*. If one doesn't, click **Choose…** and pick it. Your characters are saved into that VODKA folder.
 2. **Drop your model into the importer** (`.glb`, `.fbx`, `.obj`, `.blend` and [more](#3d-models)). Drop its textures in with it
    if they aren't in the same folder.
@@ -163,21 +170,15 @@ VODKA\mods\
 
 **1. Drop your model into the importer.** Textures beside it are found by themselves.
 
-![The importer's start screen: drop in a character](docs/images/importer-start.jpg)
-
 **2. Check the fit.** The importer matches your model's bones to the game's. When the bar at the right is full, you're good. Your
 original is on the left, the version for the game on the right.
 
-![A character fitted to the game's skeleton, next to the original](docs/images/importer-fit.jpg)
+![The importer with a dummy loaded: the model as it came at the left, fitted to the game's skeleton at the right](https://github.com/Everest3111/ViceDynamics/raw/main/docs/importer.png)
 
 **3. Watch it move.** **Test motion** bends everything once. **Game animations** plays the game's own walks, fights and dances on
 your character, read from your copy of the game.
 
-![A character running with one of the game's animations](docs/images/importer-animations.jpg)
-
 **4. Click Install…** and choose how it goes into the game.
-
-![The install window](docs/images/importer-install.jpg)
 
 | Button | What happens |
 | --- | --- |
@@ -192,14 +193,10 @@ have the right to share.
 The importer makes one. It puts dots on the joints; drag any that are off, then click **Rig it**. Tick **Stiff parts** for robots and
 armor.
 
-![Placing the joints of a model without a skeleton](docs/images/importer-rig.jpg)
-
 ### If the colors are missing
 
 Click **Fix textures**. Drop the model's images on it and they go on the parts they're named after, or click a part and pick its
 image yourself. If you have the model's `.blend` file, **From .blend file** can get the colors back from there.
-
-![The Fix textures panel with an image on every part](docs/images/importer-textures.jpg)
 
 ### In the game
 
@@ -243,7 +240,7 @@ you won't shoot or switch weapons. Turn it off in **Settings › Use the mouse**
 | --- | --- |
 | ![The color page](docs/images/menu-colors.jpg) | ![The smaller window style](docs/images/menu-window.jpg) |
 
-Every item is explained in [docs/MOD.md](docs/MOD.md), and the importer in [importer/README.md](importer/README.md).
+Every item is explained in [docs/MOD.md](docs/MOD.md), and the importer in [its guide](https://github.com/Everest3111/ViceDynamics/blob/main/docs/IMPORTER.md).
 
 ---
 
@@ -296,7 +293,7 @@ GTA VI. For anything else, pick the bones from the lists on the right, or let th
 
 | What | How it is now |
 | --- | --- |
-| Faces | They don't move, and the eyes are still |
+| Faces | They don't move, and the eyes are still. [ViceDynamics](https://github.com/Everest3111/ViceDynamics) can move the eyes |
 | See-through parts | Hair and glass are solid |
 | Shiny, metal and glowing materials | Only the color and the surface detail reach the game |
 | Very tall characters | Over about 5 m they can look choppy when they move. New ones still fit through normal doors, since they keep a normal-sized body |
