@@ -129,10 +129,17 @@ def main():
         doc["accessors"].append({**acc, "bufferView": len(doc["bufferViews"]) - 1, "count": count})
         return len(doc["accessors"]) - 1
 
+    def picture(ref):
+        """The number of the image a material's texture shows, or None: a texture may come without one, or only in a form
+        Pillow can't read (KTX2)."""
+        tex = doc["textures"][ref["index"]] if ref else {}
+        n = tex.get("extensions", {}).get("EXT_texture_webp", {}).get("source", tex.get("source"))
+        return n if n is not None and "bufferView" in doc["images"][n] else None
+
     def image(ref):
         if ref is None:
             return None
-        view = doc["bufferViews"][doc["images"][doc["textures"][ref["index"]]["source"]]["bufferView"]]
+        view = doc["bufferViews"][doc["images"][picture(ref)]["bufferView"]]
         at = view.get("byteOffset", 0)
         im = Image.open(io.BytesIO(bytes(binary[at:at + view["byteLength"]])))
         im.load()
@@ -162,9 +169,12 @@ def main():
             mat = doc["materials"][prim["material"]] if "material" in prim else {}
             pbr = mat.get("pbrMetallicRoughness", {})
             colour, normal = pbr.get("baseColorTexture"), mat.get("normalTexture")
+            if colour and picture(colour) is None:
+                print(f"{mat.get('name', 'a material')}: its colour texture has no image, so it gets one plain colour")
+                colour = None
+            normal = normal if picture(normal) is not None else None
             factor = tuple(pbr.get("baseColorFactor", (1, 1, 1, 1))[:3])
-            key = (doc["textures"][colour["index"]]["source"] if colour else None,
-                   doc["textures"][normal["index"]]["source"] if normal else None, factor)
+            key = (picture(colour), picture(normal), factor)
             p = numbers(prim["attributes"]["POSITION"])
             area = 0.0
             for i in range(0, len(p) - 8, 9):
