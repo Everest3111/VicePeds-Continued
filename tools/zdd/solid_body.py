@@ -32,7 +32,7 @@ CAPSULE = "0x0B57B5CA"  # Jason's walking capsule
 SPARE = "0xF0542A15"    # one of the same kind that no one in metapeds.zmt names
 CAPSULE_FIELD = "_0xD6ECDA08"
 # Each target's body: height, walking capsule, the unused line of the same kind it gets, chest half-width and depth,
-# and weight. Lucia's capsule 0xE350F485 is shared by 2 people; 0x5BCA53D8 is named by nobody (2026-12-18).
+# and weight. Lucia's capsule 0xE350F485 is shared by 2 people; 0x5BCA53D8 is named by nobody.
 BODIES = {
     "jason": {"height": JASON, "capsule": CAPSULE, "spare": SPARE, "chest": (0.2, 0.14), "mass": 97.0},
     "lucia": {"height": 1.718, "capsule": "0xE350F485", "spare": "0x5BCA53D8", "chest": (0.17, 0.12), "mass": 60.0},
@@ -123,6 +123,9 @@ class Shapes:
         return [m[12 + k] - e[k] for k in range(3)], [m[12 + k] + e[k] for k in range(3)]
 
 
+LOOSE = 0.2  # how far outside the game's own shapes the body may reach, as a share of their size
+
+
 def sizes(shapes, ch):
     """For each group, the box of the mesh that its bone carries, in the bone's frame (None: too little of it)."""
     index, bone_group = {n: i for i, n in enumerate(shapes.names)}, {b: g for g, b in enumerate(shapes.groups)}
@@ -150,6 +153,16 @@ def sizes(shapes, ch):
             continue
         m = shapes.world[shapes.groups[g]]
         near = [inside(m, p) for p in some]
+        # only the body itself. A tail, hair, a mane or ears hang on the same bones and made the hips a block 1.5 m deep,
+        # which hit the car on getting in: what lies well outside the game's own shapes for this bone is left out.
+        boxes = [shapes.box(x) for x in shapes.items if x["group"] == g]
+        if boxes:
+            low, high = [min(b[0][k] for b in boxes) for k in range(3)], [max(b[1][k] for b in boxes) for k in range(3)]
+            body = [p for p in near if all(low[k] - LOOSE * (high[k] - low[k]) - 0.02 < p[k] < high[k] + LOOSE * (high[k] - low[k]) + 0.02 for k in range(3))]
+            if len(body) < 24:
+                out.append(None)
+                continue
+            near = body
         out.append(([share([p[k] for p in near], 0.03) for k in range(3)], [share([p[k] for p in near], 0.97) for k in range(3)]))
     return out
 
@@ -164,7 +177,7 @@ def fit(data, virt, ch, height, target="jason"):
         boxes = [s.box(x) for x in mine]
         low, high = [min(b[0][k] for b in boxes) for k in range(3)], [max(b[1][k] for b in boxes) for k in range(3)]
         if mesh:
-            by = [clamp((mesh[1][k] - mesh[0][k]) / (high[k] - low[k]), 0.4 * scale, 2.5 * scale) for k in range(3)]
+            by = [clamp((mesh[1][k] - mesh[0][k]) / (high[k] - low[k]), 0.4 * scale, 1.3 * scale) for k in range(3)]  # 1.3, was 2.5
             middle = [(mesh[0][k] + mesh[1][k]) / 2 for k in range(3)]
         else:
             by, middle = [scale] * 3, [(low[k] + high[k]) / 2 * scale for k in range(3)]
@@ -320,12 +333,12 @@ def capsule(height, half, target="jason"):
     b = BODIES[target]
     scale = height / b["height"]
     # his chest is about 0.2 m to each side and 0.14 m deep, and his capsule 0.25 m
-    wide = clamp((half[0] / b["chest"][0] + half[1] / b["chest"][1]) / 2, 0.6 * scale, 1.4 * scale)
-    return scale, wide, clamp(b["mass"] * scale ** 3, 5.0, 2000.0)
+    wide = clamp((half[0] / b["chest"][0] + half[1] / b["chest"][1]) / 2, 0.6 * scale, 1.0)  # no wider than the game's own (was 1.4 * scale), to fit doors and cars
+    return scale, wide, b["mass"]  # and as heavy
 
 
 def bounds(xml, height, half, target="jason"):
-    """pedbounds.zmt's XML with the spare line holding Jason's capsule at the character's size."""
+    """Pedbounds.zmt's XML with the spare line holding Jason's capsule at the character's size."""
     parts = re.split(r"(?=    <Item type=)", xml)
     def line(name):
         at = [i for i, p in enumerate(parts) if f"<_0xACEC22BE>{name}</_0xACEC22BE>" in p]
@@ -352,12 +365,16 @@ def bounds(xml, height, half, target="jason"):
     new[MASS] = mass
     new[PROBE] = float(have[PROBE]) * clamp(wide, 0.3, 3.0)
     new[REACH] = float(have[REACH]) * clamp(scale, 0.3, 2.0)
+    # the root stays at the game's own height and the capsule at its own width, so what meets the ground stays the game's
+    # own too: the character slid along a low step instead of walking up it
+    for k in (BOTTOM, PROBE, REACH, MASS, *HEIGHTS):  # heights: ears are no head to bump
+        new[k] = have[k]
     parts[spare] = field.sub(lambda m: m[1] + (new[m[2]] if isinstance(new[m[2]], str) else f"{new[m[2]]:.6g}") + m[4], parts[spare])
     return "".join(parts)
 
 
 def redefine(xml, target="jason"):
-    """metapeds.zmt's XML (from skeleton.redefine) with the target on the spare capsule."""
+    """Metapeds.zmt's XML (from skeleton.redefine) with the target on the spare capsule."""
     CAPSULE, SPARE, who = BODIES[target]["capsule"], BODIES[target]["spare"], skeleton.SKELETONS[target]["target"]  # noqa: N806
     if f"<{CAPSULE_FIELD}>{SPARE}<" in xml:
         raise SystemExit("someone uses the spare body")
