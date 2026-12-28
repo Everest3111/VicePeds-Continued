@@ -283,11 +283,19 @@ TOENAILS_F = ("3CAEDF7A", "9978F936", "70DAE552", "AA97ECE9", "312DF4E4")  # the
 # swapping them didn't clear the police's face icon. They get a real hat or shades kit as parent instead, whose every
 # variant draws the invisible piece. No outfit file of the 2,715 names these four, and all their items are hidden ones.
 HEADWEAR = re.compile(r"^(?:player_story000_0[01]_|s0[01]_|cs_jason_|cs_lucia_)?(hat|shades|specs|helmet)[a-z]*_[mf]r1_")
-EMPTY_HEADWEAR = {"jason": {"hat": "33B17E0C", "shades": "60891A20", "specs": "60891A20", "helmet": "7B9A3593"},
-                  "lucia": {"hat": "5A07C772", "shades": "96C46F16", "specs": "96C46F16", "helmet": "72DBE866", "cycle": "0B06EDC2", "race": "E60B26EF"}}
+EMPTY_HEADWEAR = {"jason": {"hat": "33B17E0C", "shades": "60891A20", "specs": "34CE0A40", "helmet": "7B9A3593"},
+                  "lucia": {"hat": "5A07C772", "shades": "96C46F16", "specs": "73884CE0", "helmet": "72DBE866", "cycle": "0B06EDC2", "race": "E60B26EF"}}
 # Helmets keep what the police may go by: the slot, HEAD, and where there is an unused kit of it the type (2A8CDB1D). Headbands, pirate
 # bandanas and headphones have no unused kit at all, so they stay as they are.
-HELMET_KIND = {"0B06EDC2": "cycle", "31F8E66F": "cycle", "E60B26EF": "race", "ADD14260": "race", "AB4D9D47": "race"}
+# What a helmet covers (hair; eyes and hair; eyes, face and hair) and whether glasses cover the eyes comes from the kit too, and the police
+# go by it: cycle covers the hair, helmet the eyes as well, race everything. The empty kit must say the same as the item's own.
+HELMET_KIND = {"0B06EDC2": "cycle", "31F8E66F": "cycle", "DB552902": "cycle", "E0FB4903": "cycle",
+               "E60B26EF": "race", "ADD14260": "race", "AB4D9D47": "race", "1544F899": "race"}
+# The men's have one empty kit only. With both leads replaced they take the women's (the invisible piece of those hangs on 120 men's items
+# in the game as well); with Jason alone they can't: Lucia wears them. See mens_helmets().
+HELMET_KIND_M = {"523C824A": "cycle", "A045E3CF": "cycle", "8554B6D6": "cycle", "F7426D51": "cycle", "D18B497C": "cycle",
+                 "475FAD95": "race", "93053688": "race"}
+CLEAR = {"73884CE0": ("0x4740587A", "0x5C1BD7B7")}  # women's glasses: no clear ones without a wearer, so sunglasses that say "clear" instead of "covers the eyes"
 
 
 EXTRA = re.compile(r"^helmet")  # see hide_target
@@ -311,6 +319,27 @@ ANY_HAIR = re.compile(r"^(?:player_story000_0[01]_|cs_[a-z_]+?_)?(?:hair|beard|w
 def hidden_parents(target):
     """The kits a hidden item of TARGET may have as its parent."""
     return {TARGETS[target]["nothing"], EMPTY_SHOES[target], *EMPTY_HEADWEAR[target].values()}
+
+
+def mens_helmets(xml_text, game_text):
+    """With both leads replaced: Jason's hidden helmets hang on the empty kit that covers what they cover in the game. Returns the list and them."""
+    lines = xml_text.split("\n")
+    recs, was = records(lines)[0], records(game_text.split("\n"))[0]
+    mine, hers = EMPTY_HEADWEAR["jason"]["helmet"], EMPTY_HEADWEAR["lucia"]
+
+    def draws(kit):
+        first, last = record(lines, kit)
+        return {m[1] for x in lines[first:last] if (m := re.search(r'<_0x41ACF8EB hex="1">([0-9a-f]{16})<', x))}
+    nothing = set().union(*(draws(t["nothing"]) for t in TARGETS.values()))
+    if not all(draws(k) <= nothing for k in (mine, hers["cycle"], hers["race"])):
+        return xml_text, []  # one lead only: the other still wears these
+    moved = []
+    for kid, (line, parent) in recs.items():
+        kind = HELMET_KIND_M.get(was[kid][1]) if kid in was and line is not None and parent == mine else None
+        if kind:
+            lines[line] = re.sub(r"0x[0-9A-Fa-f]{8}<", f"0x{hers[kind]}<", lines[line])
+            moved.append(kid)
+    return "\n".join(lines), moved
 
 
 def empty_kit(lines, kid, nothing):
@@ -459,6 +488,13 @@ def hide_target(xml_text, kits_json, shared, carrier=CARRIER, target="jason", mi
         if kid in shared:
             raise ValueError(f"other characters wear kit {kid}")
         empty_kit(lines, kid, nothing)
+        if kid in CLEAR:
+            first, last = record(lines, kid)
+            spot = [i for i in range(first, last) if lines[i].strip() == f"<Item>{CLEAR[kid][0]}</Item>"]
+            if len(spot) == 1:
+                lines[spot[0]] = lines[spot[0]].replace(*CLEAR[kid])
+            elif not any(CLEAR[kid][1] in x for x in lines[first:last]):
+                raise ValueError(f"kit {kid} is not laid out as expected")
     for kid in sorted(k for k in recs if OWN_HAIR[target].search(names.get(k, ""))):
         if kid not in shared:
             empty_kit(lines, kid, nothing)

@@ -369,6 +369,9 @@ def main():
         if a.hide_target:
             text, variants, gone = wardrobe.hide_target(text, a.kits, shared, carrier=dress["carrier"], target=a.target, mine=story.outfits(own_xml))
             print(f"hiding the target: {variants} variants of the carrier's parent hide the body and head; {len(gone)} clothes items draw nothing")
+            text, helmets = wardrobe.mens_helmets(text, game_text)
+            if helmets:
+                print(f"  {len(helmets)} of Jason's helmets cover what they cover in the game")
             text = story.always(text, a.target, dress["carrier"], wardrobe.piece_names(a.kits))  # also with no clothes on
             text, selves = story.self_named(text, a.target, shared, wardrobe.piece_names(a.kits))
             print(f"  {len(selves)} things of the shops that name a piece themselves draw nothing: {selves}")
