@@ -370,6 +370,8 @@ def main():
             text, variants, gone = wardrobe.hide_target(text, a.kits, shared, carrier=dress["carrier"], target=a.target, mine=story.outfits(own_xml))
             print(f"hiding the target: {variants} variants of the carrier's parent hide the body and head; {len(gone)} clothes items draw nothing")
             text = story.always(text, a.target, dress["carrier"], wardrobe.piece_names(a.kits))  # also with no clothes on
+            text, selves = story.self_named(text, a.target, shared, wardrobe.piece_names(a.kits))
+            print(f"  {len(selves)} things of the shops that name a piece themselves draw nothing: {selves}")
         if a.textures and own_out:  # her own file keeps a copy of 47 of these items, each with its own colours, and the
             # list's 0 didn't reach it: 0 there too
             data, n = bytearray(open(own_out, "rb").read()), 0

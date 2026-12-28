@@ -330,6 +330,28 @@ def always(text, target, carrier, names):
     return "\n".join(lines)
 
 
+def self_named(text, target, shared, names):
+    """The list in which what the shops sell the lead draws nothing when it names a piece itself although it has a parent: it passed for a
+    kit, so hide_target() left it out (14 men's watches, a chain, a pair of flip-flops). Not what others wear or what is somebody's parent."""
+    lines, done = text.split("\n"), []
+    recs = wardrobe.records(lines)[0]
+    parents = {p for _, p in recs.values()}
+    ref = re.compile(r'(<_0x(?:41ACF8EB|EAD733FC|D689B17F|9D1000D8) hex="1">)[0-9a-f]{16}<')
+    for k, (i, parent) in sorted(recs.items()):
+        n = names.get(k, "")
+        if i is None or parent == "00000000" or not n or k in shared or k in parents or int(k, 16) not in MENU:
+            continue
+        if k in OWN_PIECE[target] or not wardrobe.TARGETS[target]["worn"].search(n):
+            continue
+        goal = wardrobe.EMPTY_SHOES[target] if wardrobe.SHOES.match(n) else wardrobe.TARGETS[target]["nothing"]
+        lines[i] = re.sub(r"0x[0-9A-Fa-f]{8}<", f"0x{goal}<", lines[i])
+        while not lines[i].startswith("          <_0xB53667BE>"):
+            lines[i] = ref.sub(rf"\g<1>{'0' * 16}<", lines[i])
+            i += 1
+        done.append(k)
+    return "\n".join(lines), done
+
+
 def only_always(text, target, carrier, nothing):
     """The list in which only the lead's always-worn item draws CARRIER; the trousers that did draw nothing. Shop mannequins are dressed
     piece by piece with the items the leads can buy, so they showed the character; and he was drawn
