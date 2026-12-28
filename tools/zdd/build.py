@@ -7,7 +7,7 @@ What goes in (all in packs.rpf/packs/base/models/metapeds_player.rpf):
     detail gets the whole character, so it is the character at every distance. --into picks it:
       head   the head (and its four face-data files, .zfid, sized for the new vertex count). In game the
              face engine draws Jason's own face over it (tools/zdd/NOTES.md), so it doesn't show;
-      eyes   the eyes: one mesh, always worn, drawn from the mod's file (seen in game), but with the eyes'
+      eyes   the eyes: one mesh, always worn, drawn from the mod's file, but with the eyes'
              shader and textures;
       jeans  Jason's own work trousers (pantswork_mr1_000), which no other character wears, written from his
              jeans' files (pantsjeans_mr1_002, 130 others wear those): a cloth shader; shows only while he wears them;
@@ -39,6 +39,7 @@ sys.path.insert(0, HERE)
 import reduce  # noqa: E402
 import solid_body  # noqa: E402
 import skeleton  # noqa: E402
+import story  # noqa: E402
 import wardrobe  # noqa: E402
 import writer  # noqa: E402
 from zdd import Res  # noqa: E402
@@ -51,6 +52,7 @@ TARGETS = {
 }
 KITS_ENTRY = "packs.rpf/packs/base/data/character_kits_streamed.zmt"
 OUTFITS = "packs.rpf/packs/base/data/character_kits_streamed.rpf"  # one .zkit per character
+CATALOG = "pack/story000/story000.rpf/data/itemdatabase/catalog_sp.rpf/catalog_sp.zmt"  # every item the story can give the leads
 FACE = ("_eyes", "_eyecap", "lashes", "brows", "beard", "hair", "piercing")
 
 
@@ -102,7 +104,7 @@ MOST_BONES = 210  # in any of the game's own character parts
 
 
 def fewer_bones(ch, skeleton, most=MOST_BONES):
-    """bone -> the bone that takes its weights, for a character that uses more than MOST bones (one exported from the
+    """Bone -> the bone that takes its weights, for a character that uses more than MOST bones (one exported from the
     game: face and cloth helpers). The bone that moves the least of it goes into the one it hangs from, until it fits."""
     with open(skeleton, encoding="utf-8") as f:
         bones = json.load(f)["bones"]
@@ -207,13 +209,15 @@ def main():
     ap.add_argument("--only", help="only meshes whose node name holds this text")
     ap.add_argument("--skip", default="eyelash,teeth,tongue", help="leave out meshes whose node name holds one of these, "
                     "comma separated (default: %(default)s)")
-    ap.add_argument("--triangles", type=int, nargs=3, metavar=("HI", "BASE", "LO"), default=(24000, 14000, 5000),
+    ap.add_argument("--triangles", type=int, nargs=3, metavar=("HI", "BASE", "LO"), default=None,  # see DETAIL
                     help="the most triangles close up, at middle distance and far away (default: 24000 14000 5000); "
                     "a lighter model is left as it is")
     ap.add_argument("--all-pants", action=argparse.BooleanOptionalAction, default=None,
                     help="with --into jeans (the default there): every men's trousers and shorts item draws the carrier jeans")
     ap.add_argument("--textures", metavar="FOLDER", help="with --into jeans: what atlas.py wrote for the character. Its "
                     "atlas.glb is the model and it shows colour.png and normal.png instead of denim")
+    ap.add_argument("--images", nargs=2, metavar=("COLOUR", "SURFACE"), help="the character shows these two images (16 hex digits "
+                    "each), which CustomCharacters.dll adds to the game at its start, instead of the two that are replaced")
     ap.add_argument("--kits", default=os.path.join(ROOT, "tools", "data", "kits.json"), help="each kit's pieces by name (for --all-pants)")
     ap.add_argument("--eye-probe", metavar="KITS_XML",
                     help="test Jason's eye texture source using stock blue cloth on the model and a gold watch in the kit")
@@ -298,117 +302,11 @@ def main():
                         move_weights(part, lent)
                     move_weights(part, into)
         head = writer.to_game(writer.mat_point((own if a.own_skeleton else rest)["SKEL_Head"], (0.0, 0.0, 0.0)))
-        for level, most in zip(levels, a.triangles):
+        # the game takes up to 65,025 triangles and 32,766 points
+        for level, most in zip(levels, a.triangles or (44000 if a.target == "lucia" else 40000, 22000 if a.target == "lucia" else 20000, 6000)):
             levels[level] = reduce.fit(body, hair, most, writer.Character, head)
-    if a.into == "head":  # its face data files are made for one vertex count
-        ch = levels["+hi"]
-        levels = dict.fromkeys(levels, ch)
-    for level, c in levels.items():
-        print(f"  {level or 'base'}: {len(c.positions):,} points, {len(c.triangles):,} triangles")
-        for have, most, unit in ((len(c.positions), 32766, "points"), (len(c.triangles), 65025, "triangles"), (len(c.bones), MOST_BONES, "bones")):
-            if have > most:  # the most in any of the game's own character parts (NOTES.md, size test)
-                raise SystemExit(f"The character has {have:,} {unit}, and the game's own characters stop at {most:,}. Try a simpler version of the model.")
-    tall = [p[2] for p in levels["+hi"].positions]
-    # a giant fills the screen from further away, so it keeps its better levels for longer
-    stretch = min(max((max(tall) - min(tall)) / solid_body.JASON, 1.0), 8.0) if a.glb else 1.0
-    entries = {(e["name"], e["type"]): e for e in v.entries() if e.get("name")}
-    out_dir = os.path.join(a.mod, *ARCHIVE.split("/"))
-    os.makedirs(out_dir, exist_ok=True)
-
-    def put(name, ty, virtual, physical):
-        path = os.path.join(out_dir, f"{name}.{ty}")
-        open(path, "wb").write(writer.sized(virtual, physical))
-        print(f"  {name}.{ty}: virtual {len(virtual):,}, physical {len(physical):,}")
-
-    # the carrier: every file and level of detail gets the character
-    if a.into == "jeans":
-        if a.target == "jason":
-            stems = [t["prefix"] + "_pantswork_mr1_000_regular_mw_long_full"]
-            template = t["prefix"] + "_pantsjeans_mr1_002_regular_mw_long_full"
-        else:  # Lucia's slim jeans: her carrier, written from their own files
-            stems = [t["prefix"] + "_pantsjeans_fr1_001_slim_hw_long_full"]
-            template = stems[0]
-    else:
-        stems = [t["head"] + ("_eyes" if a.into == "eyes" else "")]
-    heads = [n for (n, ty) in entries if ty == "zdd" and any(n in (st, st + "+hi", st + "+lo") for st in stems)]
-    if len(heads) != 3 * len(stems):
-        raise SystemExit(f"the {a.into}' files are not all in the archive: found {heads}")
-    for name in sorted(heads):
-        source = name.replace(stems[0], template) if a.into == "jeans" else name
-        e = entries[(source, "zdd")]
-        data = v.cat(f"{source}.zdd")
-        if source != name:  # the file holds its own name once, as a hash
-            old, new = (struct.pack("<I", writer.joaat(x)) for x in (template, stems[0]))
-            at = data.find(old, 0, e["virtual"])
-            if data.count(old, 0, e["virtual"]) != 1:
-                raise SystemExit(f"{source}.zdd does not hold its name once")
-            data = data[:at] + new + data[at + 4:]
-        if a.textures:
-            data = plain_material(data, e["virtual"])
-        print(f"{name}.zdd:")
-        virtual, physical = writer.write_part(data, e["virtual"], levels[name[-3:] if name[-3:] in levels else ""],
-                                              log=lambda s: print("  " + s.strip()), stretch=stretch)
-        if a.eye_probe:
-            virtual = eye_probe.patch_model(virtual)
-        elif a.paired_eye_probe or a.combined_eye_probe:
-            virtual = eye_probe.patch_pair(virtual)
-        put(name, "zdd", virtual, physical)
-    if a.catalogue_eye_probe:
-        entry = eye_probe.CATALOGUE
-        data = eye_probe.patch_catalogue(v.run("cat", entry))
-        out = os.path.join(a.mod, *entry.split("/"))
-        os.makedirs(os.path.dirname(out), exist_ok=True)
-        with open(out, "wb") as f:
-            f.write(data)
-    if a.eye_probe or a.combined_eye_probe:
-        out = os.path.join(a.mod, *KITS_ENTRY.split("/")) + ".xml"
-        os.makedirs(os.path.dirname(out), exist_ok=True)
-        with open(out, "wb") as f:
-            f.write(kit_xml)
-    if a.streamed_eye_probe or a.combined_eye_probe:
-        entry = eye_probe.JASON_KIT
-        colour = eye_probe.DIAL if a.combined_eye_probe else eye_probe.WATCH
-        data = eye_probe.patch_streamed(v.run("cat", entry), colour)
-        out = os.path.join(a.mod, *entry.split("/"))
-        os.makedirs(os.path.dirname(out), exist_ok=True)
-        with open(out, "wb") as f:
-            f.write(data)
-    # the head's face data, one file per level of detail
-    for suffix in (("", "_lod", "_lod2", "_lod3") if a.into == "head" else ()):
-        name = t["head"] + suffix
-        if (name, "zfid") not in entries:
-            raise SystemExit(f"{name}.zfid is not in the archive")
-        virtual, physical = writer.write_zfid(v.cat(f"{name}.zfid"), len(ch.positions))
-        put(name, "zfid", virtual, physical)
-    # the pieces that would float around the new body
-    if a.all_pants is None:
-        a.all_pants = a.into == "jeans"
-    if a.hide_target is None:
-        a.hide_target = a.all_pants and bool(a.glb)
-    if a.hide_target and not a.all_pants:
-        raise SystemExit("--hide-target needs --into jeans and --all-pants")
-    if a.hide_face or a.hide_clothes or a.hide_target:
-        blank = writer.blank_character(ch.bones[0])
-        hidden = skipped = 0
-        for (name, ty), e in sorted(entries.items()):
-            if ty != "zdd" or not name.startswith(t["prefix"] + "_") or name in heads:
-                continue
-            face = any(k in name[len(t["prefix"]):] for k in FACE)
-            # pieces without cull regions, which no hide list reaches
-            # and the head itself, with its eyes and distance versions: its eyelids and mouth have no region either (seen
-            # in game 2026-12-19). Only the target has these pieces.
-            bare = a.hide_target and (any(k in name for k in ("_eyecap", "lashes", "brows")) or name.startswith(t["head"]))
-            if not (bare or (face and a.hide_face) or (not face and a.hide_clothes)):
-                continue
-            try:
-                virtual, physical = writer.write_part(v.cat(f"{name}.zdd"), e["virtual"], blank, log=lambda s: None, every_geometry=True)
-            except ValueError as err:
-                print(f"  {name}.zdd: left as it is ({err})")
-                skipped += 1
-                continue
-            put(name, "zdd", virtual, physical)
-            hidden += 1
-        print(f"hidden pieces: {hidden}; left as they are: {skipped}")
+            if levels[level] is ch:  # never the source itself: the other levels are made from it
+                levels[level] = reduce.weld(ch, writer.Character)
     if a.all_pants:
         if a.into != "jeans":
             raise SystemExit("--all-pants needs --into jeans")
@@ -419,13 +317,17 @@ def main():
         if not os.path.exists(src):  # convert keeps only the path inside the outermost archive
             src = os.path.join(tmp, *entry.split("/")[1:]) + ".xml"
             src = src if os.path.exists(src) else os.path.join(tmp, "packs.rpf", *entry.split("/")[1:]) + ".xml"
-        text = open(src, encoding="utf-8").read()
+        text = game_text = open(src, encoding="utf-8").read()
         out = os.path.join(a.mod, *entry.split("/")) + ".xml"
         if os.path.isfile(out):  # the other character's build went first: on top of its changes
             text = open(out, encoding="utf-8").read()
         dress = wardrobe.TARGETS[a.target]
+        own_out = None
         with tempfile.TemporaryDirectory() as folder:
             v.run("extract", "-o", folder, OUTFITS)
+            taken = story.named_ids(folder)  # for story.mannequins
+            story.menu(v.run("cat", "data.rpf/data/dynamic_art/shop_swatches.zmt"), v.run("cat", "packs.rpf/packs/base/data/kit_settings.zmt"),
+                       v.run("cat", CATALOG))  # never overwritten
             shared = wardrobe.shared_kits(folder, wardrobe.records(text.split("\n"))[0], own=dress["own"])
             if a.hide_target and dress.get("blank_refs"):  # what its own outfit file draws that no hide list reaches
                 own_path = next((os.path.join(at, dress["own"]) for at, _, files in os.walk(folder) if dress["own"] in files), None)
@@ -437,13 +339,95 @@ def main():
                 dest = os.path.join(a.mod, *OUTFITS.split("/"), dress["own"])
                 os.makedirs(os.path.dirname(dest), exist_ok=True)
                 open(dest, "wb").write(writer.sized(data, b""))
+                own_out = dest
                 print(f"  {dress['own']}: {n} kit copies draw nothing")
+            if a.hide_target and not own_out:  # Jason's own file too: colours, outfits (story.SIDES) and worn-out amounts
+                own_out = os.path.join(a.mod, *OUTFITS.split("/"), dress["own"])
+                os.makedirs(os.path.dirname(own_out), exist_ok=True)
+                open(own_out, "wb").write(writer.sized(v.run("cat", f"{OUTFITS}/{dress['own']}"), b""))
+            if a.hide_target:  # what she shares becomes hers, the others get a copy (story.split)
+                with tempfile.TemporaryDirectory() as conv:
+                    v.run("convert", "-o", conv, f"{OUTFITS}/{dress['own']}")
+                    own_xml = open(next(os.path.join(at, f) for at, _, fs in os.walk(conv) for f in fs), encoding="utf-8").read()
+                for at, _, files in os.walk(folder):  # the other lead's build went first: on top of its changes
+                    for f in files:
+                        done = os.path.join(a.mod, *OUTFITS.split("/"), f)
+                        if f != dress["own"] and os.path.isfile(done):
+                            changed_file = open(done, "rb").read()[16:]  # without the sized header
+                            open(os.path.join(at, f), "wb").write(changed_file)
+                text, shared, theirs, copies = story.split(text, folder, own_xml, shared, wardrobe.piece_names(a.kits), a.target)
+                taken |= story.named_ids(folder) | {int(k, 16) for k in copies.values()}  # both leads' copies: the mannequins must not go over them
+                for f, data in theirs.items():
+                    dest = os.path.join(a.mod, *OUTFITS.split("/"), f)
+                    os.makedirs(os.path.dirname(dest), exist_ok=True)
+                    open(dest, "wb").write(writer.sized(data, b""))
+                print(f"  {len(copies)} items the lead shares are the lead's alone now; the others wear copies of them ({len(theirs)} outfit files): {copies}")
         print(f"outfits: {len(shared):,} kits and items are worn by other characters and stay as they are")
+        before = wardrobe.records(text.split("\n"))
         text, changed = wardrobe.redirect(text, a.kits, shared, carrier=dress["carrier"], pick=dress["lower"],
-                                          images=bool(a.textures), like=dress["like"])
+                                          images=a.images or bool(a.textures), like=dress["like"])
         if a.hide_target:
-            text, variants, gone = wardrobe.hide_target(text, a.kits, shared, carrier=dress["carrier"], target=a.target)
+            text, variants, gone = wardrobe.hide_target(text, a.kits, shared, carrier=dress["carrier"], target=a.target, mine=story.outfits(own_xml))
             print(f"hiding the target: {variants} variants of the carrier's parent hide the body and head; {len(gone)} clothes items draw nothing")
+            text = story.always(text, a.target, dress["carrier"], wardrobe.piece_names(a.kits))  # also with no clothes on
+        if a.textures and own_out:  # her own file keeps a copy of 47 of these items, each with its own colours, and the
+            # list's 0 didn't reach it: 0 there too
+            data, n = bytearray(open(own_out, "rb").read()), 0
+            for kid, _ in changed:
+                line, parent = before[0][kid]
+                look = before[1].get(kid, (0, "00000000"))[1]
+                pat = int(kid, 16).to_bytes(4, "little") + int(parent, 16).to_bytes(4, "little")
+                at = data.find(pat)
+                while at != -1:
+                    if data[at + 36:at + 40] == int(look, 16).to_bytes(4, "little"):
+                        data[at + 36:at + 40] = bytes(4)
+                        n += 1
+                    at = data.find(pat, at + 1)
+            with tempfile.TemporaryDirectory() as folder:
+                v.run("convert", "-o", folder, f"{OUTFITS}/{dress['own']}")
+                own_was = open(next(os.path.join(at, f) for at, _, fs in os.walk(folder) for f in fs), encoding="utf-8").read()
+                worn = story.outfits(own_was)
+            data, lists, swapped = story.patch(bytes(data), worn, before[0], wardrobe.records(text.split("\n"))[0], wardrobe.piece_names(a.kits), a.target)
+            print(f"  {dress['own']}: the character is drawn in {lists} of {len(worn)} outfits ({swapped} items changed)")
+            open(own_out, "wb").write(data)
+            print(f"  {dress['own']}: {n} of the own copies lost their colours")
+            text, met, moved, faded, other = story.both_copies(text, own_was, story.patch.pairs, dress["carrier"])  # the list's copies too
+            print(f"  the list's own copies: {met} outfits, {moved} pieces changed, {faded} worn-out amounts set to 0; {other} variants in other outfits")
+        if a.hide_target:  # no faded clothes, the character would fade with them (story.unfade)
+            dest = os.path.join(a.mod, *OUTFITS.split("/"), dress["own"])
+            with tempfile.TemporaryDirectory() as folder:
+                v.run("convert", "-o", folder, f"{OUTFITS}/{dress['own']}")
+                own_xml = open(next(os.path.join(at, f) for at, _, fs in os.walk(folder) for f in fs), encoding="utf-8").read()
+            data = open(dest, "rb").read() if os.path.isfile(dest) else writer.sized(v.run("cat", f"{OUTFITS}/{dress['own']}"), b"")
+            data, n = story.unfade(data, own_xml)
+            text, data, pants = story.underpants(text, data, before, wardrobe.piece_names(a.kits), a.target)  # asleep
+            if pants:
+                print(f"  {pants} underpants of the lead's draw the character")
+            text, mine, dyed = story.plain(text, dress["carrier"])  # no tint or dye on what draws the character
+            text, data, cleared, blocks = story.own_images(text, data, own_xml, mine)  # no images of their own
+            print(f"  images of their own taken from {cleared} and {blocks} variants in {dress['own']}")
+            data, own_dyed, copies = story.plain_own(data, own_xml, mine)
+            if a.target in story.NET:  # what draws the character in the shower
+                data, net_dyed, net_found = story.net_own(data, own_xml, a.target)
+                print(f"  {net_dyed} of {net_found} copies of what draws her without trousers were coloured in {dress['own']}")
+            text, data, prints, own_prints = story.no_print(text, data, mine, a.target)  # no print of the garment on the character
+            print(f"  prints taken from {prints} items that draw the character and {own_prints} of {dress['own']}")
+            text, data = story.out_of_under(text, data, a.target)  # no print of the leggings she wears undressed
+            data, hats, refs = story.bare_head(data, own_xml, wardrobe.piece_names(a.kits))  # its own hats and glasses too
+            print(f"  {dress['own']}: {hats} hat, glasses, hair and beard kits of its own draw nothing ({refs} references)")
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            open(dest, "wb").write(data)
+            print(f"  {dress['own']}: {n} worn-out amounts set to 0")
+            print(f"  tint: {dyed} of {len(mine)} items that draw the character were coloured, now white; own copies {own_dyed} of {copies}")
+        if a.hide_target:  # the shops' mannequins as in the game
+            if a.target in story.ONLY:
+                text, bare = story.only_always(text, a.target, dress["carrier"], dress["nothing"])
+                print(f"  the character hangs on {story.ALWAYS[a.target]} alone; {bare} trousers items draw nothing now")
+            if a.target in story.NET:  # shown without any trousers too, in the shower
+                text, pieces = story.net(text, a.target, dress["carrier"])
+                print(f"  without trousers the character is drawn by {' and by '.join(pieces)}")
+            text, dolls, given, lack = story.mannequins(text, game_text, taken, wardrobe.piece_names(a.kits), a.target)
+            print(f"  mannequins: {dolls} outfits, {len(given)} items of theirs kept as in the game; no room for {len(lack)}: {lack}")
         os.makedirs(os.path.dirname(out), exist_ok=True)
         open(out, "w", encoding="utf-8", newline="\n").write(text)
         print(f"wardrobe: {len(changed)} trousers and shorts items now draw the carrier ({os.path.relpath(out, a.mod)})")
@@ -495,7 +479,9 @@ def main():
         with open(peds, "w", encoding="utf-8", newline="\n") as f:
             f.write(text)
         print(f"skeleton: {moved} bones moved to the character's lengths, within {off * 1000:.2f} mm")
-    if a.textures:
+    if a.images:
+        print(f"textures: the character's own two images, {a.images[0]} and {a.images[1]}")
+    elif a.textures:
         store = os.path.join(a.mod, *wardrobe.IMAGE_STORE.split("/"))
         os.makedirs(store, exist_ok=True)
         for picture, key in (("colour.png", wardrobe.COLOUR), ("normal.png", wardrobe.NORMAL)):

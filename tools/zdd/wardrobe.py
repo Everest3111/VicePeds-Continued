@@ -5,8 +5,7 @@ The game's kits (packs.rpf/packs/base/data/character_kits_streamed.zmt) are of t
 _0xF795E8BA: base kits, which name the pieces drawn (variant field _0x41ACF8EB, a name64), and wardrobe items,
 which name no pieces and take them from their parent (_0x080EEC39). Jason's inventory holds items, not kits
 (the outfit probe, tools/zdd/NOTES.md). Giving an item the carrier as its parent changes what that item draws
-and nothing else. Other characters use many of the same items and base kits (seen in game: a man in the street drawn
-as the character), so items that any other character's outfit file names are left alone (shared_kits).
+and nothing else. Other characters use many of the same items and base kits, so items that any other character's outfit file names are left alone (shared_kits).
 
     python -I wardrobe.py <character_kits_streamed.zmt.xml> <kits.json> <out.xml> --outfits <folder> [--carrier AAF748C6]
 
@@ -32,14 +31,14 @@ OWN_OUTFITS = "player_story000_01.zkit"  # Jason's own file among the outfit fil
 # An item's _0xE13EBAF8 picks its look (colours and pattern) for the compound textures of the kit it draws: base
 # kits leave it 0, every item sets one. Seen in game: redirected items each kept their own look on the jeans.
 LOOK_OF = "0B1BCE4D"  # the jeans item Jason owns, whose look (blue denim) is the one tested in game
-# Lucia's side (2026-12-18): her slim jeans CFCE184C are named by no outfit file but her own... by none at all, and their
+# Lucia's side: her slim jeans CFCE184C are named by no outfit file but her own... by none at all, and their
 # kit already has the hider below as parent and the carrier's two variants. They are her carrier, drawn from their own
 # files (no template). Women wear dresses, skirts and swimsuits with no trousers: those draw the carrier too.
 LOWER_F = re.compile(r"^(?:player_story000_00_)?(?:pants|shorts|skirt|basebottoms|dress|shirtdress|fullbody|swimsuit)[a-z]*_fr1_")
 
 
 def records(lines):
-    """id -> (line of its parent field, parent id) for every top-level kit record; and id -> (line of its look
+    """Id -> (line of its parent field, parent id) for every top-level kit record; and id -> (line of its look
     field, look)."""
     out, looks, cur = {}, {}, None
     for i, line in enumerate(lines):
@@ -56,7 +55,7 @@ def records(lines):
 
 
 def piece_names(kits_json):
-    """kit id -> the piece its Base variant draws, for kits that name one."""
+    """Kit id -> the piece its Base variant draws, for kits that name one."""
     out = {}
     for k in json.load(open(kits_json, encoding="utf-8")):
         for v in k["variants"]:
@@ -98,7 +97,7 @@ def shared_kits(folder, kit_ids, own=OWN_OUTFITS, chance=None):
     """The ids of `kit_ids` that the outfit file of any character but the target names. FOLDER holds the extracted
     .zkit files of packs.rpf/packs/base/data/character_kits_streamed.rpf. An id a file holds once (lone_at) next to
     words no other file holds is there by chance and doesn't count: the 2,715 files hold 128 million words, so about
-    one kit id in fifty turns up somewhere by chance. Seen 2026-12-21: such ids are a men's item in a women's file or
+    one kit id in fifty turns up somewhere by chance. Seen: such ids are a men's item in a women's file or
     back as often as not (19 to 18; real mentions 94,688 to 6,960), and as many as 21,251 random numbers give (97 to
     88), while an id held once next to words many files hold is a real mention (115 to 1). Jason's T-shirt AFEC22C6,
     which his own file names 16 times, is in a swimsuit woman's file only that way, so it stayed on him over the
@@ -144,14 +143,15 @@ def shared_kits(folder, kit_ids, own=OWN_OUTFITS, chance=None):
 # 0x1D543995 where cloth has 0x1A271DE4, a wear pattern. Every item of such a kit has the look 0.
 COLOUR, NORMAL = "120d713e5b4bc26b", "f912ffb0fec5ccd3"  # a baseball glove's colour and surface images (2048 x 2048),
 IMAGE_STORE = "data/ttdb/peds/ttdb_peds_3_3.ttpf"  # both in this store, and named by no kit and no .zkit
-SHINE = "535e13f28ae835fe"  # Jason's henley shirt's: plain cloth
-WEAR = "b46fb7c500240862"  # both of his plain-image boots'
+SHINE = "535e13f28ae835fe"  # Jason's henley shirt's: plain cloth. Do not swap it: every other one tried gave lines at all texture cuts
+WEAR = "b4d3615307934cc8"  # an even white 4 x 4 image. The boots' own (b46fb7c500240862) marks their sole, and its border drew a hard edge on every model
 
 
-def wear_images(lines, carrier=CARRIER):
-    """Make every variant of the carrier show the colour and surface images above. Changes `lines`."""
+def wear_images(lines, carrier=CARRIER, own=None):
+    """Make every variant of the carrier show the colour and surface images above, or OWN's two. Changes `lines`."""
+    colour, normal = own or (COLOUR, NORMAL)
     first, last = record(lines, carrier)
-    values = {"_0xEAD733FC": COLOUR, "_0xD689B17F": NORMAL, "_0x9D1000D8": SHINE, "_0x7DEBA6F8": WEAR}
+    values = {"_0xEAD733FC": colour, "_0xD689B17F": normal, "_0x9D1000D8": SHINE, "_0x7DEBA6F8": WEAR}
     done = dict.fromkeys(values, 0)
     slots = variants = 0
     for i in range(first, last):
@@ -205,7 +205,7 @@ def redirect(xml_text, kits_json, shared, carrier=CARRIER, pick=LOWER, look_of=L
     if carrier in shared:
         raise ValueError(f"other characters wear the carrier kit {carrier}")
     if images:
-        wear_images(lines, carrier)
+        wear_images(lines, carrier, images if isinstance(images, (list, tuple)) else None)
     elif like:
         wear_like(lines, carrier, like)
 
@@ -258,37 +258,97 @@ HIDE_LAYERS = ("0xB4D9D470",  # body: torso, arms, hands
                "0xFE838E0E", "0x6593DC29",  # socks, shoes. The shorter list has no room for boots (0xBF1F8F5F), and
                # he owns none that others wear; a list can be lengthened, but that moves 10 MB of the file: not tried
                "0xF0ACEDC1")  # hats (only in the longer list)
-# The hider's variants name 4. 0x90E97AD8, which full-head masks name too, is no kit's variant (2026-12-19), so its
-# place went to the face kits' versions that draw nothing (seen in game: Lucia's teeth and eyes showed).
+# The hider's variants name 4. 0x90E97AD8, which full-head masks name too, is no kit's variant, so its
+# place went to the face kits' versions that draw nothing.
 HIDE_TAGS = ("0x6E40CCF6",  # what all trousers name first: the genitals and their hair are not drawn
              "0x612D31EA",  # what the full-head masks name: hair and beards draw the invisible piece
              "0xB7D41D28",  # lashes and brows (3 kits, among them her own lashes)
              "0x337B1E77")  # teeth, eye covers and some eyes (10 kits, among them the women's and men's teeth)
 WORN = re.compile(r"^(?:player_story000_01_|s01_|cs_jason_)?(?:tshirt|shirt|tanktop|sweatshirt|hoodie|jacket|gilet|vest|basetops|"
-                  r"shoes|boots|socks|gloves|hat|shades|specs|necklace|bracelet|watch|rings|chesthair|bodyhair|undies)[a-z]*_mr1_")
+                  r"shoes|boots|socks|gloves|hat|shades|specs|necklace|bracelet|watch|rings|chesthair|bodyhair|undies|"
+                  r"helmet(?:cycle|motor|tactical))[a-z]*_mr1_")  # the last line: a bike helmet inside the head
 
 
-WORN_F = re.compile(r"^(?:player_story000_00_|s00_|cs_lucia_)?(?:tshirt|shirt(?!dress)|tanktop|sweatshirt|hoodie|jacket|gilet|vest|"
+# cs_<anyone>_ too: a crop top of the shops is named after a scene's character. What others wear stays shared and is not touched
+WORN_F = re.compile(r"^(?:player_story000_00_|s00_|cs_[a-z]+_)?(?:tshirt|shirt(?!dress)|tanktop|sweatshirt|hoodie|jacket|gilet|vest|"
                     r"basetops|bra|bodice|lingerie|undies|shoes|boots|socks|gloves|hat|shades|specs|necklace|bracelet|watch|"
-                    r"rings|bodyhair|bodychains|fingernails|toenails)[a-z]*_fr1_")
+                    r"rings|bodyhair|bodychains|fingernails|toenails|"
+                    r"helmet(?:cycle|motor|tactical))[a-z]*_fr1_")
 NOTHING_F = "88A9469C"  # a women's base kit that draws the invisible piece (43 items have it already)
+
+NAILS_F = ("a4cac053dcd3c289", "9e82036702104a3b")  # the name64 of the two pieces as the file stores them, low byte first
+TOENAILS_F = ("3CAEDF7A", "9978F936", "70DAE552", "AA97ECE9", "312DF4E4")  # the kits of toenailsnatural_fr1_000 in the list;: hers come from here
+
+# hidden hats and eyewear. Under NOTHING they lose what their own kit says of them (2A8CDB1D, B2D4D13D = HEAD and more), and
+# swapping them didn't clear the police's face icon. They get a real hat or shades kit as parent instead, whose every
+# variant draws the invisible piece. No outfit file of the 2,715 names these four, and all their items are hidden ones.
+HEADWEAR = re.compile(r"^(?:player_story000_0[01]_|s0[01]_|cs_jason_|cs_lucia_)?(hat|shades|specs|helmet)[a-z]*_[mf]r1_")
+EMPTY_HEADWEAR = {"jason": {"hat": "33B17E0C", "shades": "60891A20", "specs": "60891A20", "helmet": "7B9A3593"},
+                  "lucia": {"hat": "5A07C772", "shades": "96C46F16", "specs": "96C46F16", "helmet": "72DBE866", "cycle": "0B06EDC2", "race": "E60B26EF"}}
+# Helmets keep what the police may go by: the slot, HEAD, and where there is an unused kit of it the type (2A8CDB1D). Headbands, pirate
+# bandanas and headphones have no unused kit at all, so they stay as they are.
+HELMET_KIND = {"0B06EDC2": "cycle", "31F8E66F": "cycle", "E60B26EF": "race", "ADD14260": "race", "AB4D9D47": "race"}
+
+
+EXTRA = re.compile(r"^helmet")  # see hide_target
+
+# hidden shoes. The game takes an outfit only when a worn piece says it is a shoe (002F77D9 holds 11BD1F84, exe 0x2777120);
+# under NOTHING none did, so every try-on failed and the clothes shops had a padlock on everything. They get a flat
+# shoe kit as parent instead, whose every variant draws the invisible piece. Nobody's outfit names these two.
+SHOES = re.compile(r"^(?:player_story000_0[01]_|s0[01]_|cs_[a-z]+_)?(?:shoes|boots)[a-z]*_[mf]r1_")
+EMPTY_SHOES = {"jason": "EBE3D167", "lucia": "EDF87784"}
+SHOE_MARK = "0x11BD1F84"
+
+
+# their own hair and beards draw nothing at all. The hider's variant name did it in play, but in the prologue Jason's mullet
+# and beard stuck out beside the chin: there he wore his real trousers and a cap.
+OWN_HAIR = {"jason": re.compile(r"^(?:player_story000_01_|cs_jason_)(?:hair|beard)"), "lucia": re.compile(r"^(?:player_story000_00_|cs_lucia_)hair")}
+EMPTY_HAIR = {"jason": {"hair": "6988AE59", "beard": "3D68B7C6"}, "lucia": {"hair": "D2ECD9F0"}}  # of those, one the lead alone wears
+LEAD_HAIR = {"C81A2FCB"}  # hairbob_mr1_014: no outfit file but Jason's names it, and all 42 outfits of the list with it are his
+ANY_HAIR = re.compile(r"^(?:player_story000_0[01]_|cs_[a-z_]+?_)?(?:hair|beard|wigs)[a-z]*_[mf]r1_")  # also wigs and other story characters' styles
+
+
+def hidden_parents(target):
+    """The kits a hidden item of TARGET may have as its parent."""
+    return {TARGETS[target]["nothing"], EMPTY_SHOES[target], *EMPTY_HEADWEAR[target].values()}
+
+
+def empty_kit(lines, kid, nothing):
+    """Every variant of kit KID draws the invisible piece, with the references NOTHING's own variant for it has. Changes `lines`."""
+    ref = re.compile(r'<_0x(41ACF8EB|EAD733FC|D689B17F|9D1000D8) hex="1">([0-9a-f]{16})<')
+    first, last = record(lines, nothing)
+    want = {m[1]: m[2] for i in range(first, last) if (m := ref.search(lines[i])) and int(m[2], 16)}
+    if len(want) != 4:
+        raise ValueError(f"kit {nothing} is not laid out as expected")
+    first, last = record(lines, kid)
+    done = 0
+    for i in range(first, last):
+        m = ref.search(lines[i])
+        if m:
+            lines[i] = lines[i].replace(m[2], want[m[1]])
+            done += 1
+    if not done or done % 4:
+        raise ValueError(f"kit {kid}: {done} references")
+
 
 # Each target's wardrobe: carrier kit, the kit its cloth is copied from (None: its own), outfit file, what draws the
 # carrier, what draws nothing, and the invisible kit.
 TARGETS = {
     "jason": {"carrier": CARRIER, "like": CARRIER_LIKE, "own": OWN_OUTFITS, "lower": LOWER, "worn": WORN, "nothing": NOTHING,
-              # his brows item: strands, which the blanked piece doesn't stop (seen in game 2026-12-19). Three others'
+              # his brows item: strands, which the blanked piece doesn't stop. Three others'
               # outfits name it too (cs_wyman, ie_vrbow_m_00, m_ban_setup_m_00): they lose their brows meanwhile
               },
     "lucia": {"carrier": "CFCE184C", "like": None, "own": "player_story000_00.zkit", "lower": LOWER_F, "worn": WORN_F,
-              "nothing": NOTHING_F, "empty": ("998D7603",)},
+              "nothing": NOTHING_F, "empty": ("998D7603", *TOENAILS_F), "empty_shared_ok": TOENAILS_F,
+              # her nails, which the shared items kept (toenails showed under the feet): toenailsnatural_fr1_000,
+              # fingernailsnatural_fr1_000, blanked in the copies of her own outfit file only
+              "blank_refs": NAILS_F},
 }
 
 
 def blank_outfit_refs(data, pieces):
     """A lead's own outfit file (.zkit) with the kits that draw PIECES drawing nothing. The file holds its own copy of
-    every kit it uses, and the game draws the lead from that copy, not from the .zmt (seen in game 2026-12-19: emptying
-    the .zmt's brows and teeth kits changed nothing). In a copy the Base variant's four references (piece, colour,
+    every kit it uses, and the game draws the lead from that copy, not from the .zmt. In a copy the Base variant's four references (piece, colour,
     surface, shine) are 8 bytes each, high byte first, after the slot's hash; all four become 0, as in the invisible
     kits. Returns the new bytes and how many copies changed."""
     out, n = bytearray(data), 0
@@ -313,7 +373,7 @@ def record(lines, kid):
     raise ValueError(f"kit {kid} is not in the file")
 
 
-def hide_target(xml_text, kits_json, shared, carrier=CARRIER, target="jason"):
+def hide_target(xml_text, kits_json, shared, carrier=CARRIER, target="jason", mine=()):
     """The XML in which wearing the carrier hides the wearer's head, hair, beard and skin, and every wardrobe item of
     men's tops, shoes, hats, eyewear and jewellery that no other character wears (`shared`) draws nothing. Tops have
     no regions, so a top he shares with others shows over the character. Values only. Returns it, the number of variants
@@ -367,6 +427,12 @@ def hide_target(xml_text, kits_json, shared, carrier=CARRIER, target="jason"):
             variants += 1
         i += 1
 
+    # helmets stay on whoever else an outfit of the list puts them on
+    own_lists, others = {tuple(o) for o in mine}, set()
+    for part in xml_text.split('<Item type="_0xA9D57751">')[1:]:
+        one = re.findall(r'<Item type="_0x67E54CB2">\s*<_0x65121749>0x([0-9A-F]{8})<', part)
+        if tuple(one) not in own_lists:
+            others |= set(one)
     hidden = []
     for kid, (line, parent) in recs.items():
         if line is None or parent in ("00000000", nothing) or kid in names or kid in shared:
@@ -376,7 +442,50 @@ def hide_target(xml_text, kits_json, shared, carrier=CARRIER, target="jason"):
             seen.add(at)
             at = recs[at][1]
         if worn.search(names.get(at, "")):
-            reparent(kid, parent, nothing)
+            if EXTRA.match(names[at]) and kid in others:
+                continue
+            wear = HEADWEAR.match(names[at])
+            kind = wear and (HELMET_KIND.get(parent, wear[1]) if wear[1] == "helmet" else wear[1])
+            if kind not in EMPTY_HEADWEAR[target]:
+                kind = wear and wear[1]
+            goal = EMPTY_HEADWEAR[target][kind] if wear else EMPTY_SHOES[target] if SHOES.match(names[at]) else nothing
+            if goal != parent:
+                reparent(kid, parent, goal)
+            hidden.append((kid, names[at]))
+    first, last = record(lines, EMPTY_SHOES[target])
+    if not any(SHOE_MARK in x for x in lines[first:last]):
+        raise ValueError(f"kit {EMPTY_SHOES[target]} is no shoe")
+    for kid in sorted({EMPTY_SHOES[target], *EMPTY_HEADWEAR[target].values()}):
+        if kid in shared:
+            raise ValueError(f"other characters wear kit {kid}")
+        empty_kit(lines, kid, nothing)
+    for kid in sorted(k for k in recs if OWN_HAIR[target].search(names.get(k, ""))):
+        if kid not in shared:
+            empty_kit(lines, kid, nothing)
+            hidden.append((kid, names[kid]))
+    # hair others wear too (his mullet, most of her styles) keeps its kit; the items only the lead has take an emptied kit instead
+    sex = "_mr1_" if target == "jason" else "_fr1_"
+    # The list holds the lead's own outfits too (MINE, as the lead's file has them): those don't count. A bob only Jason wears counted as
+    # somebody else's, and with a cap on, its hat version stuck out beside his neck. LEAD_HAIR: also named by
+    # outfits of his that only the list has.
+    mine, dressed = {tuple(o) for o in mine}, set()
+    for part in xml_text.split('<Item type="_0xA9D57751">')[1:]:
+        one = re.findall(r'<Item type="_0x67E54CB2">\s*<_0x65121749>0x([0-9A-F]{8})<', part)
+        if tuple(one) not in mine:
+            dressed |= set(one) - LEAD_HAIR
+    for kid, (line, parent) in recs.items():
+        if line is None or parent == "00000000" or kid in names or kid in shared or kid in EMPTY_HAIR[target].values():
+            continue
+        seen, at = set(), kid
+        while at not in names and at in recs and at not in seen:
+            seen.add(at)
+            at = recs[at][1]
+        kind = ANY_HAIR.match(names.get(at, ""))
+        # never another story character's, nor a common style some outfit of the list names (others would go bald; story.patch swaps those in the lead's)
+        kind = kind and (OWN_HAIR[target].search(names[at]) or not names[at].startswith(("cs_", "player_")) and kid not in dressed)
+        goal = kind and sex in names[at] and EMPTY_HAIR[target].get("beard" if "beard" in names[at] else "hair")
+        if goal and parent != goal:
+            reparent(kid, parent, goal)
             hidden.append((kid, names[at]))
     # kits of her own that draw a piece no hide list reaches: her teeth (teethmodular_fr1_000, no regions; the item
     # 9A20772D that 916 women share stays). Their Base draws nothing, as the invisible kits' Base does: all zeros.
