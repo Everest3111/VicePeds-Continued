@@ -27,6 +27,7 @@ add_library(VicePeds SHARED
   plugin/src/follow.cpp
   plugin/src/movement.cpp
   plugin/src/clearance.cpp
+  plugin/src/clothes.cpp
   plugin/src/probe.cpp
   plugin/src/custom.cpp
   plugin/src/people.cpp
@@ -87,6 +88,18 @@ add_library(CustomCharacters SHARED tools/characters/loader/CustomCharacters.cpp
 target_include_directories(CustomCharacters PRIVATE plugin/src)
 target_compile_definitions(CustomCharacters PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0A00)
 target_compile_options(CustomCharacters PRIVATE /W4 /WX /utf-8)
+
+# Checks the clothing log with a stand-in ViceHook.dll of its own.
+add_library(clotheshook SHARED tests/clothes/standin.cpp)
+set_target_properties(clotheshook PROPERTIES OUTPUT_NAME ViceHook RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/clothes/$<CONFIG>"
+  ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/clothes/$<CONFIG>")
+add_executable(clothestest tests/clothes/clothestest.cpp plugin/src/clothes.cpp)
+set_target_properties(clothestest PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/clothes/$<CONFIG>")
+target_include_directories(clothestest PRIVATE plugin/src "${VICEHOOK_SDK}/inc")
+target_compile_definitions(clothestest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+target_compile_options(clothestest PRIVATE /W4 /WX /utf-8)
+target_link_libraries(clothestest PRIVATE clotheshook)
+add_test(NAME clothes COMMAND clothestest)
 
 # Drives the built plugin through its menu in a pretend game: a stand-in ViceHook.dll with a small world.
 add_library(fakehook SHARED tests/fakehook/fakehook.cpp)

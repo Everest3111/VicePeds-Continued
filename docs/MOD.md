@@ -108,6 +108,11 @@ cash balance with; nothing is changed) and writes them to `mods\VicePeds-probe.t
 What it writes, what was checked and what is still open (the shared skin and clothes pieces, textures) is in
 `tools/zdd/NOTES.md`.
 
+**Clothing log.** **Settings → Clothing log** writes what Jason and Lucia wear, and every piece that goes on or off, to
+`mods\VicePeds-clothes.txt`: each piece with its slot and its item number, as the game has them. It helps to find the piece that
+shows the wrong body. It only reads, twice a second, and is off by default. It needs ViceHook 0.28.1 or newer
+(`plugin/src/clothes.cpp`).
+
 **Any pants carry the character.** With `--into jeans`, the builder also edits the game's kit list so that every men's trousers and shorts wardrobe item draws Jason's carrier jeans (`tools/zdd/wardrobe.py`, 613 items). Whatever pants he puts on, he shows the custom character, so nobody has to equip the jeans. It also gives them all the look (colour and pattern) of Jason's own jeans, since each item otherwise paints its own look over the carrier. Turn it off with `--no-all-pants`.
 
 ## Character names

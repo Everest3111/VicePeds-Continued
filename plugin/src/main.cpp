@@ -20,6 +20,7 @@
 #include "follow.h"
 #include "movement.h"
 #include "clearance.h"
+#include "clothes.h"
 #include "natives.h"
 #include "modelkey.h"
 #include "mouse.h"
@@ -150,6 +151,8 @@ const char* kDefaultIni =
     "animate=1\r\n"
     "; welcome: 1 shows the mod's name and the menu key when you load into the game, 0 doesn't\r\n"
     "welcome=1\r\n"
+    "; clothing_log: 1 writes what Jason and Lucia wear to VicePeds-clothes.txt, 0 doesn't\r\n"
+    "clothing_log=0\r\n"
     "\r\n"
     "; [my_list] is your own list of characters, one model name per line (the menu shows a character's model\r\n"
     "; name at the bottom while it is selected),\r\n"
@@ -260,6 +263,8 @@ void loadSettings() {
     g_closeOnPick = GetPrivateProfileIntW(L"menu", L"close_on_pick", 1, g_iniPath.c_str()) != 0;
     g_welcome = GetPrivateProfileIntW(L"menu", L"welcome", 1, g_iniPath.c_str()) != 0;
     preview::setHidePlayer(g_hideMe);
+    clothes::init(g_module);
+    clothes::setOn(GetPrivateProfileIntW(L"menu", L"clothing_log", 0, g_iniPath.c_str()) != 0);
 }
 
 // The name of a key as the menu shows it: "F6", "Backspace", "Num 5".
@@ -857,6 +862,15 @@ void buildSettings(Page& p) {
                 probe::running() ? "Running" : ""};
         it.button = probe::running() ? "" : "Run";
         it.stage = "Lists the kits your character holds into mods\\VicePeds-probe.txt";
+        p.items.push_back(std::move(it));
+    }
+    {
+        Item it{"Clothing log", [] {
+                    if (!clothes::setOn(!clothes::on())) return notifyf("The clothing log needs ViceHook 0.28.1 or newer");
+                    saveValue(L"menu", L"clothing_log", clothes::on() ? L"1" : L"0");
+                },
+                -1, "", clothes::on() ? "On" : "Off"};
+        it.stage = "Writes what Jason and Lucia wear into mods\\VicePeds-clothes.txt";
         p.items.push_back(std::move(it));
     }
 }
@@ -1857,6 +1871,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID exiting) {
         scriptRegister(module, scriptMain);
         scriptRegister(module, preview::scriptMain);  // its own script: spawning waits frames, the menu doesn't
         scriptRegister(module, probe::scriptMain);    // its own script: a fault in the game stops only the probe
+        scriptRegister(module, clothes::scriptMain);  // the same for the clothing log
         keyboardHandlerRegister(onKey);
         // The game's code mustn't jump into an unloaded plugin: lead's hook comes off before a reload (ViceHook newer
         // than 0.9.1 says when), else as the plugin is unloaded. At the game's exit nothing is unloaded.
@@ -1867,6 +1882,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID exiting) {
         if (!exiting) lead::remove();
         keyboardHandlerUnregister(onKey);
         scriptUnregister(module);
+        clothes::close();
     }
     return TRUE;
 }

@@ -141,6 +141,12 @@ void drawImage(int i, float x, float y, float w, float h, float o) {
     strokes.push_back(fields("i", {x, y, w, h}, static_cast<uint32_t>(o * 255 + .5f), i) + "\t" + pictures[i]);
 }
 void showNotification(const char* t) { notes.push_back(t); }
+// Everybody wears two pieces, for the clothing log.
+int pedWorn(Ped ped, VhWornPiece* out, int cap) {
+    if (!body(ped.a)) return -1;
+    if (cap > 1) out[0] = {0x11111111, 0xAAAA0001}, out[1] = {0x22222222, 0xAAAA0002};
+    return 2;
+}
 // The mouse for VicePeds's menu (see plugin/src/mouse.h).
 extern "C" __declspec(dllexport) int vicepedsTestMouse(float* x, float* y, int* wheel, int* buttons) {
     if (!hasMouse) return 0;

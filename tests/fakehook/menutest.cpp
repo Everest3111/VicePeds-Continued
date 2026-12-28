@@ -351,6 +351,20 @@ int wmain(int argc, wchar_t** argv) {
     check(fake::shows("Search characters"), "Esc again goes back to the main page, the search at its top");
     keys({VK_END, VK_RETURN});  // Settings
     check(fake::where("Close after picking", &mx, &my), "Settings has Close after picking");
+    {
+        const std::wstring log = mods + L"VicePeds-clothes.txt", ini = mods + L"VicePeds.ini";
+        const auto there = [&] { return GetFileAttributesW(log.c_str()) != INVALID_FILE_ATTRIBUTES; };
+        keys({VK_END});
+        check(fake::shows("Clothing log") && !there(), "the last setting is the clothing log, off: it wrote nothing so far");
+        keys({VK_RETURN});
+        fake::frames(20);
+        check(there() && GetPrivateProfileIntW(L"menu", L"clothing_log", 0, ini.c_str()) == 1, "on: it writes, and the setting is saved");
+        keys({VK_RETURN});
+        fake::frames(20);
+        check(GetPrivateProfileIntW(L"menu", L"clothing_log", 1, ini.c_str()) == 0 && DeleteFileW(log.c_str()), "off again: saved, and the file is let go");
+        keys({VK_HOME});
+        check(fake::where("Close after picking", &mx, &my), "back at the top");
+    }
     fake::mouse(mx + .02f, my, 0, 1);
     fake::mouse(mx + .02f, my, 0, 0);
     fake::frames(20);
