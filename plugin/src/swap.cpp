@@ -5,6 +5,7 @@
 
 #include <cstdio>
 #include <cwchar>
+#include <string>
 
 #include "saves.h"
 #include "util.h"
@@ -24,6 +25,9 @@ uint64_t g_ownKey, g_modelKey;  // their models: a handle reused for another ent
 ULONGLONG g_awaySince = 0;      // when the game was first seen to have the player in another ped (tidy)
 Vector3 g_parkedAt{};           // where the own character was parked, so tidy can tell whether the game moved it since
 bool g_parkedKnown = false;     // (not after a plugin reload until tidy sees the model again)
+uint64_t g_lastKey = 0;  // (swap.h)
+char g_lastName[80] = "";
+Vehicle g_ownCar{};
 
 bool same(Entity a, Entity b) { return a.a == b.a && a.b == b.b; }
 Ped me() { return PLAYER::PLAYER_PED_ID(); }
@@ -155,6 +159,58 @@ void recall() {
 
 uint64_t currentModelKey() { return modelOf(me()); }
 
+uint64_t lastKey() { return g_lastKey; }
+const char* lastName() { return g_lastName; }
+
+void driverSeat() {
+    static Vehicle seen{};
+    static ULONGLONG since = 0;
+    static int tries = 0;
+    const Vehicle v = isChanged() ? myVehicle() : Vehicle{};
+    if (!v.valid()) {
+        seen = Vehicle{}, tries = 0;
+        return;
+    }
+    const ULONGLONG now = GetTickCount64();
+    if (!same(v, seen)) seen = v, since = now, tries = 0;
+    int seat = -2;  // where you sit: -1 behind the wheel, 0 and up the others, -2 not in yet
+    for (int s = -1; s < 8 && seat == -2; s++)
+        if (same(VEHICLE::GET_PED_IN_VEHICLE_SEAT(v, s), me())) seat = s;
+    if (seat < 0 || !VEHICLE::IS_VEHICLE_SEAT_FREE(v, -1)) {  // driving, still getting in, or somebody drives (a taxi)
+        since = now;
+        return;
+    }
+    if (tries >= 3 || now - since < 800) return;  // a moment for a driver of the game's own to get in
+    PED::SET_PED_INTO_VEHICLE(me(), v, -1);
+    since = now, tries++;
+    char l[120];
+    snprintf(l, sizeof(l), "VicePeds: the game seated you in seat %d with the wheel free: behind the wheel now: %d", seat,
+             same(VEHICLE::GET_PED_IN_VEHICLE_SEAT(v, -1), me()) ? 1 : 0);
+    logLine(l);
+}
+
+void ownCar() {
+    static ULONGLONG next = 0;
+    const ULONGLONG now = GetTickCount64();
+    if (now < next) return;
+    next = now + 1000;
+    if (!isChanged()) {  // yourself: note the car you use
+        const Vehicle v = PLAYER::GET_PLAYERS_LAST_VEHICLE();
+        if (v.valid()) g_ownCar = v;
+        return;
+    }
+    if (!g_ownCar.valid() || !ENTITY::DOES_ENTITY_EXIST(g_ownCar)) return;
+    const int was = VEHICLE::GET_VEHICLE_DOOR_LOCK_STATUS(g_ownCar);
+    static int told = -1;
+    if (was != told) {
+        char l[96];
+        snprintf(l, sizeof(l), "VicePeds: your own car: door lock state %d while you are another character", was);
+        logLine(l);
+        told = was;
+    }
+    if (was > 1) VEHICLE::SET_VEHICLE_DOORS_LOCKED(g_ownCar, 1);
+}
+
 bool isChanged() { return g_ownPed.valid() && same(me(), g_modelPed); }
 
 bool hasOwn() { return g_ownPed.valid(); }
@@ -215,6 +271,10 @@ bool changeTo(uint64_t modelKey, const char* name) {
     // ViceHook 0.9.0's spawnPed leaves the new ped hidden: it exists but isn't drawn (IS_ENTITY_VISIBLE is false).
     // Shown here until ViceHook ships the fix (github.com/0x000NULL/vicehook/pull/28). Harmless once it does.
     ENTITY::SET_ENTITY_VISIBLE(e, TRUE);
+    // your side, as Kerosene does it (asplayer.cpp): a new ped is made in its model's group, a stranger to your things.
+    const Hash side = PED::GET_PED_RELATIONSHIP_GROUP_HASH(cur), home = PED::GET_PED_RELATIONSHIP_GROUP_DEFAULT_HASH(cur);
+    if (side) PED::SET_PED_RELATIONSHIP_GROUP_HASH(e, side);
+    if (home) PED::SET_PED_RELATIONSHIP_GROUP_DEFAULT_HASH(e, home);
     if (!switchTo(e)) {
         deletePed(e);
         park(cur, false);
@@ -229,6 +289,16 @@ bool changeTo(uint64_t modelKey, const char* name) {
         deletePed(cur);  // a later change: cur is the last model's ped
     }
     g_modelPed = e;
+    {   // the flags your own character has otherwise, for finding what else the game goes by
+        std::string flags;
+        for (int f = 0; f < 1116; f++) {
+            const bool a = PED::GET_PED_CONFIG_FLAG(g_ownPed, f) != FALSE, b = PED::GET_PED_CONFIG_FLAG(e, f) != FALSE;
+            if (a != b) flags += " " + std::to_string(f) + (a ? "=1" : "=0");
+        }
+        logLine(("VicePeds: flags your own character has otherwise:" + flags).c_str());
+    }
+    g_lastKey = modelKey;
+    snprintf(g_lastName, sizeof(g_lastName), "%.79s", name);
     g_modelKey = modelKey;
     remember();
     markParking(Ped{});
@@ -261,6 +331,9 @@ bool backToOwn() {
         markParking(Ped{});
         return notifyf("The game would not switch you back"), false;
     }
+    // while parked, your own character was nobody's and may have been given something to do; that would go on and
+    // keep the controls from you (reported: no control until another mod cleared the tasks).
+    TASK::CLEAR_PED_TASKS_IMMEDIATELY(own, FALSE, FALSE);
     deletePed(cur);
     clearState();
     remember();

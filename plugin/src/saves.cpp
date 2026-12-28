@@ -3,6 +3,7 @@
 #include <windows.h>
 
 #include <cstdint>
+#include <string>
 
 #include "natives.h"
 #include "swap.h"
@@ -28,6 +29,13 @@ bool g_looked = false;
 bool g_holding = false;  // this plugin holds the game's saves now
 ULONGLONG g_triedAt = 0; // when going back was last tried for the saves waiting now
 bool g_told = false;     // told to get out of the vehicle while they wait
+
+// after the free-roam autosave, back to the character you were ([menu] return_after_save=1).
+bool g_return = false;
+uint64_t g_returnKey = 0;
+std::string g_returnName;
+ULONGLONG g_returnFrom = 0, g_quietSince = 0;
+constexpr ULONGLONG kReturnAfterMs = 3000, kQuietMs = 1500, kReturnForMs = 60000;
 
 void look() {
     g_looked = true;
@@ -60,12 +68,37 @@ void release() {
     g_holding = false, g_triedAt = 0, g_told = false;
 }
 
+
+void returnTick() {
+    if (!g_returnKey) return;
+    const ULONGLONG now = GetTickCount64();
+    if (swap::hasOwn() || now - g_returnFrom > kReturnForMs) {  // picked someone else meanwhile, or it took too long
+        g_returnKey = 0;
+        return;
+    }
+    if (busy() || !PLAYER::PLAYER_PED_ID().valid() || ENTITY::IS_ENTITY_DEAD(PLAYER::PLAYER_PED_ID()) || swap::inVehicle() ||
+        STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS() || !CAM::IS_SCREEN_FADED_IN()) {
+        g_quietSince = 0;
+        return;
+    }
+    if (!g_quietSince) g_quietSince = now;
+    if (now - g_returnFrom < kReturnAfterMs || now - g_quietSince < kQuietMs) return;
+    const uint64_t key = g_returnKey;
+    const std::string name = g_returnName;
+    g_returnKey = 0;
+    logLine("VicePeds: saves: the autosave is done: back to the character you were");
+    swap::changeTo(key, name.c_str());
+}
+
 }  // namespace
 
 bool busy() {
     return (g_running && g_running() == 1) || MISC::_GET_STATUS_OF_SAVEGAME_OPERATION(0) == 1 ||
            MISC::_GET_STATUS_OF_SAVEGAME_OPERATION(1) == 1;
 }
+
+void setReturn(bool on) { g_return = on; }
+void cancelReturn() { g_returnKey = 0; }
 
 void holdNow() {
     if (!g_looked) look();
@@ -75,6 +108,7 @@ void holdNow() {
 void tick() {
     if (!g_looked) look();
     if (!g_hold) return;
+    returnTick();
     if (!swap::hasOwn()) return release();  // yourself (or a swap that didn't happen): the saves go
     const bool changed = swap::isChanged();
     if (!changed && PLAYER::PLAYER_PED_ID().valid()) {
@@ -104,7 +138,13 @@ void tick() {
     if (g_triedAt && now - g_triedAt < kRetryMs) return;
     g_triedAt = now;
     logLine("VicePeds: saves: the game wants to save: going back to your own character for it");
-    if (swap::backToOwn()) notifyf("The game is saving: you are your own character again");
+    const uint64_t was = swap::currentModelKey();
+    const std::string name = swap::lastName();
+    if (swap::backToOwn()) {
+        notifyf("The game is saving: you are your own character again");
+        if (g_return && waiting == kAutosave && was == swap::lastKey())
+            g_returnKey = was, g_returnName = name, g_returnFrom = now, g_quietSince = 0;
+    }
 }
 
 }  // namespace saves

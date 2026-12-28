@@ -7,6 +7,7 @@
 #include <cstring>
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 #include "fakehook.h"
 
@@ -31,6 +32,10 @@ int padNavBlocks;                                    // frames the pad's d-pad w
 uint32_t savesWaiting;                               // the game's saves waiting under the hold
 bool savesHeld;
 int savesMade;
+int freed;           // times your own tasks were ended
+int cleaned;         // times the dirt was taken off
+int seatOf = -9;     // the player's seat, -9 none
+bool driverIn;       // somebody else drives
 bool autosaveBusy;                                   // the game's autosave is being written
 float mouseX, mouseY;
 int mouseWheel, mouseButtons;
@@ -89,6 +94,11 @@ uint64_t* nativeCall() {
     case 0x611B6219061182BEull: cameraAt = arg<Vector3>(1); break;                                    // SET_CAM_COORD
     case 0x2802AEBAB1981F49ull: cameraOn = false; break;                                              // DESTROY_CAM
     case 0x5AF5C62EF7A407F0ull: if (args[0] == player) moveRate = arg<float>(2); break;               // SET_PED_MOVE_RATE_OVERRIDE
+    case 0x834CDF67555CB075ull: if (args[0] == player) ++freed; break;  // CLEAR_PED_TASKS_IMMEDIATELY, of the one you are
+    case 0x597BAD5A9A7A26AAull: ++cleaned; break;  // CLEAR_PED_ENV_DIRT
+    case 0x8F49AC9944BF22DDull: if (seatOf != -9 && arg<int>(2) == seatOf) give(player); else if (driverIn && arg<int>(2) == -1) give(uint64_t(77)); break;  // GET_PED_IN_VEHICLE_SEAT
+    case 0x355B131B1FAD3E4Eull: give(seatOf != arg<int>(2) && !(driverIn && arg<int>(2) == -1) ? 1 : 0); break;  // IS_VEHICLE_SEAT_FREE
+    case 0x61E3F9C208A4F29Dull: seatOf = arg<int>(4); break;  // SET_PED_INTO_VEHICLE
     case 0x4C80A64DFE011982ull: give(1); break;                                                       // IS_PED_ON_FOOT
     case 0x030EFF3E882056A7ull: give(frameCount); break;                                              // GET_FRAME_COUNT
     case 0xE890D75D3AD79003ull: give(runs ? 1 : 0); break;                                            // IS_PED_RUNNING
@@ -245,7 +255,11 @@ float listScroll(float* at) {
 }
 void wheel(bool control, bool pad) { wheelControl = control, padWheel = pad; }
 void switchUnderWay(bool on) { switching = on; }
-void vehicle(bool on) { inVehicle = on; }
+void vehicle(bool on) { inVehicle = on; if (!on) seatOf = -9; }
+void sit(int seat, bool driver) { seatOf = seat; driverIn = driver; }
+int seat() { return seatOf; }
+int frees() { return std::exchange(freed, 0); }
+int cleans() { return std::exchange(cleaned, 0); }
 int disabled(uint32_t control) { const int n = disables[control]; disables.clear(); return n; }
 int padBlocks() { const int n = padNavBlocks; padNavBlocks = 0; return n; }
 void wantSave() { savesWaiting |= 4; }

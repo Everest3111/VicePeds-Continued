@@ -37,6 +37,10 @@ FAKE void print();
 FAKE void wheel(bool control, bool pad);  // the game's wheel control held (any key); the pad's d-pad right held
 FAKE void switchUnderWay(bool on);        // the game's own character switch has started
 FAKE void vehicle(bool on);               // the player sits in a vehicle
+FAKE void sit(int seat, bool driver);     // the seat, and whether somebody else drives
+FAKE int seat();
+FAKE int cleans();
+FAKE int frees();                         // CLEAR_PED_TASKS_IMMEDIATELY calls for the player
 FAKE int disabled(uint32_t control);      // DISABLE_CONTROL_ACTION calls for CONTROL since the last question
 FAKE int padBlocks();                     // frames the pad's d-pad was kept from the game since the last question
 FAKE void wantSave();                     // the game asks for its free-roam autosave

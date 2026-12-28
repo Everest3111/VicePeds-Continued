@@ -24,6 +24,13 @@ bool inVehicle();
 // doesn't stay hidden and frozen as your partner. It is shown and freed again unless the game has taken it in hand
 // (moved it and keeps it hidden, as it keeps the lead who is off duty); the model's ped is left to the game.
 void tidy();
+// the character the player last became (0 and "" before the first), and every frame while they are one: the car
+// their own character used last is unlocked, which the game may keep shut for a stranger.
+uint64_t lastKey();
+const char* lastName();
+void ownCar();
+// every frame. The game seats a character it doesn't know as a passenger: with the wheel free, move behind it.
+void driverSeat();
 // The 64-bit model key of the player's ped now.
 uint64_t currentModelKey();
 // TRUE when the game has the change native this plugin relies on.

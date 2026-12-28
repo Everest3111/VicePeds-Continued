@@ -36,6 +36,7 @@
 #include "saves.h"
 #include "util.h"
 #include "welcome.h"
+#include "kerosene_addon.h"
 
 namespace {
 
@@ -113,6 +114,8 @@ bool g_hideMe = true;     // hide the player while a preview is up
 bool g_welcome = true;    // the notice on loading into the game
 bool g_animate = true;    // the menu glides and fades (it is painted again only while something moves)
 bool g_mouseOn = true;    // point, click and scroll in the menu with the mouse
+std::atomic<bool> g_keyboardOn{true};  // [keys] keyboard=0 leaves only the pad, the mouse and Kerosene's menu
+bool g_keepClean = true;  // [menu] keep_clean=1: no dirt, blood, sweat or wetness on a character of your own
 bool g_closeOnPick = true;  // the menu closes once you become someone
 bool g_picked = false;      // an action just made you someone: the menu may close
 
@@ -219,6 +222,9 @@ void loadSettings() {
         }
     }
 
+    g_keyboardOn = GetPrivateProfileIntW(L"keys", L"keyboard", 1, g_iniPath.c_str()) != 0;
+    saves::setReturn(GetPrivateProfileIntW(L"menu", L"return_after_save", 0, g_iniPath.c_str()) != 0);
+    g_keepClean = GetPrivateProfileIntW(L"menu", L"keep_clean", 1, g_iniPath.c_str()) != 0;
     std::string moved;  // keys saved on one of VODKA's hotkeys (F6 was the menu key before): set back and saved
     for (Bind& b : g_binds) {
         UINT key = GetPrivateProfileIntW(L"keys", b.id, b.def, g_iniPath.c_str());
@@ -512,6 +518,7 @@ void surpriseMe() {
     if (swap::changeTo(m->key, m->label)) addRecent(m->name), g_picked = true;
 }
 void backHome() {
+    saves::cancelReturn();  // you want to be yourself
     if (swap::backToOwn()) g_picked = true, places::holdOff();
 }
 
@@ -818,6 +825,11 @@ void buildSettings(Page& p) {
                        },
                        -1, "", g_welcome ? "On" : "Off"});
     p.items.push_back(heading("Custom characters"));
+    p.items.push_back({"Keep my character clean", [] {
+                           g_keepClean = !g_keepClean;
+                           saveValue(L"menu", L"keep_clean", g_keepClean ? L"1" : L"0");
+                       },
+                       -1, "", g_keepClean ? "On" : "Off"});
     p.items.push_back({"Fit the camera to my size", [] {
                            g_adjustCamera = !g_adjustCamera;
                            saveValue(L"menu", L"custom_camera", g_adjustCamera ? L"1" : L"0");
@@ -1029,6 +1041,7 @@ bool isNavKey(DWORD key) {
 }
 
 void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore, BOOL isUpNow) {
+    if (!g_keyboardOn && !isPadKey(key)) return;
     if (key < 256) {
         if (isUpNow) g_held[key] = false;
         else if (!g_stack.empty() || key == bound(kBindMenu)) g_held[key] = true;
@@ -1166,6 +1179,7 @@ std::string helpOf(const Item& it) {
         {"Animations", "Lets the menu glide and fade. Off, every change is instant."},
         {"Close after picking", "Closes the menu once you become someone."},
         {"Search characters", "Find anyone in every list by typing their name. Misspellings are fine."},
+        {"Keep my character clean", "Takes dirt, blood, sweat and wetness off a character of your own, every second."},
         {"Use the mouse", "Point and click, scroll with the wheel, drag the scroll bar. Right click goes back."},
         {"Hide me during preview", "Keeps you out of the picture while a character is shown."},
         {"Message when you load in", "Shows the mod's name and its menu key when the game has loaded."},
@@ -1350,6 +1364,12 @@ std::string pathLine() {
 }
 std::vector<std::pair<std::string, std::string>> keyHints(bool character) {
     std::vector<std::pair<std::string, std::string>> hints;
+    if (!g_keyboardOn) {
+        if (character) hints.push_back({"D-pad", "Turn"});
+        hints.push_back({"A", "Select"});
+        hints.push_back({"B", g_stack.size() > 1 ? "Back" : "Close"});
+        return hints;
+    }
     const bool searching = !g_stack.empty() && g_stack.back() == g_searchPage;
     if (searching) hints.push_back({"A-Z", "Type"});
     else if (character) hints.push_back({"\xE2\x86\x90 \xE2\x86\x92", "Turn"});
@@ -1623,7 +1643,64 @@ void welcomeTick() {
     if (!shownAt) return;
     const float strength = welcome::strength(now - shownAt);
     if (now - shownAt >= welcome::kShown) shownAt = 0;
-    else welcome::draw(keyName(bound(kBindMenu)).c_str(), strength, preview::aspect());
+    else welcome::draw(g_keyboardOn ? keyName(bound(kBindMenu)).c_str() : "F4, Addons", strength, preview::aspect());
+}
+
+// ---- a page in Kerosene's menu (F4, Addons), so nothing here needs a key of its own ------------------------
+// Its rows only leave a wish; VicePeds' own script does it, where frames may be waited for.
+const KeroseneApiV1* g_kero = nullptr;
+KeroMenu g_keroMenu = 0;
+size_t g_keroRows = 0;
+constexpr int kWishNone = -1, kWishHome = -2, kWishMenu = -3;
+std::atomic<int> g_wish{kWishNone};
+bool g_ready = false;  // the characters are read
+
+void KEROSENE_CALL keroPick(void* user) { g_wish = static_cast<int>(reinterpret_cast<intptr_t>(user)); }
+void KEROSENE_CALL keroMenuPick(void*) {
+    g_wish = kWishMenu;
+    if (g_kero) g_kero->notify(g_kero->context, "Close this menu: VicePeds opens then");
+}
+void KEROSENE_CALL keroRows(void*, double) {
+    if (!g_kero || !g_ready) return;
+    for (; g_keroRows < g_characters.size(); g_keroRows++)
+        g_kero->add_action(g_kero->context, g_keroMenu, ("Play as " + g_characters[g_keroRows].name).c_str(), "Save first. On foot only.",
+                           keroPick, reinterpret_cast<void*>(static_cast<intptr_t>(g_keroRows)));
+}
+// The game paints dirt and the like by a body's own texture layout, which a character of your own doesn't have.
+void cleanTick() {
+    static ULONGLONG next = 0;
+    const ULONGLONG now = GetTickCount64();
+    if (!g_keepClean || now < next) return;
+    next = now + 1000;
+    const Ped me = PLAYER::PLAYER_PED_ID();
+    const int who = places::whoOf(lead::noted());
+    if (!me.valid() || !(swap::isChanged() || (who >= 0 && !custom::builtAtStart(who).empty()))) return;
+    static const bool can = nativeExists(0x597BAD5A9A7A26AAull) && nativeExists(0x5A5BA7E8701DD98Aull) &&
+                            nativeExists(0x255BC181638DF889ull) && nativeExists(0xA69C82E0D84FBFA0ull);
+    static bool told = false;
+    if (!told) told = true, logLine(can ? "VicePeds: keeping your character clean" : "VicePeds: this game build has no cleaning calls");
+    if (!can) return;
+    PED::CLEAR_PED_ENV_DIRT(me);
+    PED::CLEAR_PED_BLOOD_DAMAGE(me);
+    PED::CLEAR_PED_WETNESS(me);
+    PED::SET_PED_SWEAT(me, 0.f);
+}
+void keroTick() {
+    g_ready = true;
+    const int wish = g_wish;
+    if (wish == kWishNone) return;
+    if (wish == kWishMenu) {  // two open menus would both read the pad
+        if (g_kero && (g_kero->get_state(g_kero->context) & KEROSENE_STATE_MENU_OPEN)) return;
+        g_wish = kWishNone;
+        if (g_stack.empty()) openPage(0);
+        return;
+    }
+    g_wish = kWishNone;
+    if (wish == kWishHome) return backHome();
+    if (wish >= 0 && wish < static_cast<int>(g_characters.size())) {
+        const custom::Loaded c = g_characters[static_cast<size_t>(wish)];
+        swap::changeTo(c.key, c.name.c_str());
+    }
 }
 
 void scriptMain() {
@@ -1711,6 +1788,10 @@ void scriptMain() {
         lead::tick(swap::isChanged());
         places::tick(!g_stack.empty());
         saves::tick();  // the game's saves wait while you are another character
+        swap::ownCar();
+        swap::driverSeat();
+        cleanTick();
+        keroTick();
         {   // how the Jason / Lucia build is going (places.py's status line), as a notification when it changes
             static ULONGLONG lastRead = 0;
             static std::string lastStatus;
@@ -1731,7 +1812,7 @@ void scriptMain() {
         }
         phone::tick(swap::isChanged() && !lead::covers());  // a phone app in a swapped ped crashes the game without lead
         if (!g_stack.empty()) {
-            for (const Bind& b : g_binds) blockGameKey(static_cast<int>(b.key));
+            if (g_keyboardOn) for (const Bind& b : g_binds) blockGameKey(static_cast<int>(b.key));
             draw();
             drawPointer(pointing);
         } else {
@@ -1743,6 +1824,32 @@ void scriptMain() {
 }
 
 }  // namespace
+
+// the Kerosene addon (API 1.0 calls only).
+KEROSENE_ADDON_MANIFEST("local.vicepeds", "VicePeds", "1.0.6", 0);
+extern "C" KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_info(KeroseneAddonInfoV1* out) {
+    if (!out) return KEROSENE_BAD_ARG;
+    out->abi_major = KEROSENE_ADDON_ABI_MAJOR;
+    out->abi_minor = 0;
+    out->flags = 0;
+    snprintf(out->id, sizeof(out->id), "local.vicepeds");
+    snprintf(out->name, sizeof(out->name), "VicePeds");
+    snprintf(out->version, sizeof(out->version), "1.0.6");
+    return KEROSENE_OK;
+}
+extern "C" KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_init(const KeroseneApiV1* api) {
+    if (!api || api->abi_major != KEROSENE_ADDON_ABI_MAJOR) return KEROSENE_UNSUPPORTED_ABI;
+    g_kero = api;
+    g_keroRows = 0;
+    g_keroMenu = api->menu_create(api->context, "VicePeds");
+    if (!g_keroMenu) return KEROSENE_ERROR;
+    api->add_action(api->context, g_keroMenu, "Back to my own character", "Be Jason or Lucia again.", keroPick,
+                    reinterpret_cast<void*>(static_cast<intptr_t>(kWishHome)));
+    api->add_action(api->context, g_keroMenu, "Open the VicePeds menu", "Every character, with previews. It opens once this menu is closed. Pad or mouse.",
+                    keroMenuPick, nullptr);
+    return api->register_tick(api->context, keroRows, nullptr);
+}
+extern "C" KEROSENE_EXPORT void KEROSENE_CALL kerosene_addon_shutdown() { g_kero = nullptr; }
 
 BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID exiting) {
     if (reason == DLL_PROCESS_ATTACH) {

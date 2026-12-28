@@ -1,11 +1,15 @@
 // The game's own saves wait while the player is a character a swap made: such a save has no lead in it, and loads as
-// the other lead (ViceHook's tests in game, 2026-12-12; docs/research/player-model.md "Saves while changed" there).
+// the other lead (ViceHook's tests in game,; docs/research/player-model.md "Saves while changed" there).
 // When one waits, the player goes back to their own character and it is made. ViceHook does the holding (holdGameSaves,
 // since ViceHook 0.9.1), the way its own ViceMenu does for its Change model; under an older ViceHook nothing is held.
 // A save from the pause menu is never held. Script fiber only.
 #pragma once
 
 namespace saves {
+
+// whether to become the character again after the autosave, and to drop that plan.
+void setReturn(bool on);
+void cancelReturn();
 
 // Every frame, after places::tick.
 void tick();
