@@ -209,8 +209,8 @@ def main():
     ap.add_argument("--only", help="only meshes whose node name holds this text")
     ap.add_argument("--skip", default="eyelash,teeth,tongue", help="leave out meshes whose node name holds one of these, "
                     "comma separated (default: %(default)s)")
-    ap.add_argument("--triangles", type=int, nargs=3, metavar=("HI", "BASE", "LO"), default=None,  # see DETAIL
-                    help="the most triangles close up, at middle distance and far away (default: 24000 14000 5000); "
+    ap.add_argument("--triangles", type=int, nargs=3, metavar=("HI", "BASE", "LO"), default=None,
+                    help="the most triangles close up, at middle distance and far away (default: 40000 20000 6000, for Lucia 44000 22000 6000); "
                     "a lighter model is left as it is")
     ap.add_argument("--all-pants", action=argparse.BooleanOptionalAction, default=None,
                     help="with --into jeans (the default there): every men's trousers and shorts item draws the carrier jeans")

@@ -517,7 +517,7 @@ Read from files and logs only; nothing installed, built or changed.
 - **That mesh was outside anything the game has.** Largest of the game's own character parts (24,423 listed, the
   900 largest decoded) against the first build's trousers:
 
-| | Game's largest | First build |
+| What | Game's largest | First build |
 |---|---|---|
 | vertices / triangles / meshlets in a geometry | 32,766 / 65,025 / 509 | 25,392 / 46,464 / 364 |
 | vertex data in a geometry | 2,123,564 bytes | 2,234,624 |

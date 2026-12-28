@@ -1,28 +1,8 @@
-## I am passing the Torch onto anyone willing to Fork this Repo and keep updating it
-
-I'm a shift worker, 12 hours a day, 5 days a week, and I'm not able to balance work, life and figuring out how to fix
-these bugs. These are the known ones from the [issues page](https://github.com/FrosttysBots/VicePeds/issues):
-
-| Issue | Known bug | Where it stands |
-| --- | --- | --- |
-| [#4](https://github.com/FrosttysBots/VicePeds/issues/4) | The eyebrows still show through custom characters in Jason's or Lucia's place | Open, workaround in the issue |
-| [#4](https://github.com/FrosttysBots/VicePeds/issues/4) | Custom characters turn back into the normal Jason or Lucia when they sleep, shower or wear sportswear | Open |
-| [#5](https://github.com/FrosttysBots/VicePeds/issues/5) | With OStimGTA, your custom character turns back into Jason or Lucia after an animation | Open. Workaround: use **Put in front of me** |
-| [#6](https://github.com/FrosttysBots/VicePeds/issues/6) | The game crashes when you switch characters as a custom character | Fixed in 1.0.6, not confirmed by the reporter yet |
-| [#7](https://github.com/FrosttysBots/VicePeds/issues/7) | The importer stops at "Combining the textures" with `KeyError: 'source'` | Open |
-| [#8](https://github.com/FrosttysBots/VicePeds/issues/8) | Autosaves turn you back into your own character | Open. Done on purpose for now, to protect your saves |
-| [#9](https://github.com/FrosttysBots/VicePeds/issues/9) | Microsoft Defender removes the 1.0.6 mod download as `Trojan:Script/Wacatac.H!ml` | Open, not looked into yet |
-| [#10](https://github.com/FrosttysBots/VicePeds/issues/10) | The menu says "The character loader isn't installed" | Open |
-| [#11](https://github.com/FrosttysBots/VicePeds/issues/11) | The game refuses custom characters, and some of its own too | Open |
-| [#12](https://github.com/FrosttysBots/VicePeds/issues/12) | Characters look low-poly and their textures low-res in the game | Open |
-
----
-
 <p align="center"><img src="docs/images/logo.png" width="150" alt="VicePeds logo"></p>
 <h1 align="center">VicePeds</h1>
 <p align="center">Play GTA VI as anyone, including characters you bring yourself.</p>
 <p align="center">
-  <a href="https://github.com/FrosttysBots/VicePeds/releases/latest"><b>Download</b></a> ·
+  <a href="../../releases/latest"><b>Download</b></a> ·
   <a href="#installation">Installation</a> ·
   <a href="#your-model-in-the-game-start-to-finish">Model to game</a> ·
   <a href="#usage">Usage</a> ·
@@ -34,9 +14,12 @@ these bugs. These are the known ones from the [issues page](https://github.com/F
 ![The VicePeds menu in front of a Vice City sunset](docs/images/Spiderman-Preview-Menu.png)
 ![Spiderman In Game](docs/images/Spiderman-In-The-World.png)
 
+> **This is a fork.** VicePeds is made by [FrosttysBots](https://github.com/FrosttysBots/VicePeds), who has no time for it any more and
+> asked for somebody to go on with it. This one starts from version 1.0.6. What is different is under [New in this fork](#new-in-this-fork).
+
 VicePeds is two things that work together:
 
-| | What it does |
+| Part | What it does |
 | --- | --- |
 | **The mod** | A menu in the game (**F3**). Turn into any of about 1,400 of the game's own characters, or into your custom ones, with a live preview before you pick. |
 | **The importer** | A Windows app. Drop in a 3D character, check how it moves, and put it into the game as a new person or in Jason's or Lucia's place. No modelling skills needed. |
@@ -47,11 +30,36 @@ The mod works on its own if you only want the game's own characters.
 
 ---
 
+## New in this fork
+
+The numbers are reports on the [original's issues page](https://github.com/FrosttysBots/VicePeds/issues).
+
+| Report | What was wrong | Here |
+| --- | --- | --- |
+| #4 | Eyebrows of the real Jason or Lucia showed through a character in their place | Hidden |
+| #4 | The real Jason or Lucia came back asleep, in the shower or in sportswear | The character stays in every outfit the leads have |
+| none | Clothes shops and wardrobes were locked with a character in Jason's or Lucia's place | Open. What you buy doesn't show on the character |
+| none | People in the street who wear the same clothes as the leads turned into the character | They keep clothes of their own |
+| none | Shop dummies showed the character | They wear clothes again |
+| #7 | The importer stopped with `KeyError: 'source'` | A texture without an image gets a plain color, and the importer says which. WebP textures work |
+| #8 | After an autosave you were your own character | You are changed back to your pick by itself |
+| #12 | Low-poly characters with blurry textures | Up to 44,000 triangles in Lucia's place and 40,000 in Jason's instead of 24,000, and full 2048 x 2048 images for each of them |
+| none | Wide or heavy characters got stuck in doors, cars and on steps | Their body is never wider or heavier than the game's own |
+| new | The menu had no page in [Kerosene](https://github.com/ACDevkit/Kerosene) | If you have Kerosene, VicePeds is also under its **Addons**. You don't need it |
+| new | Characters got dirty and bloody | **Settings › Custom characters › Keep my character clean**, on from the start |
+
+Characters saved with an older version have to be opened in the importer and saved once more to get their own images.
+
+**Not solved:** #5 (changing back after an OStimGTA animation), #9 (Microsoft Defender removes the original's download; build it
+[from source](docs/BUILDING.md) if you want to be sure), #11 (the game refuses some characters).
+
+---
+
 ## Installation
 
 ### What you need
 
-| | For | |
+| You need | For | Good to know |
 | --- | --- | --- |
 | Windows 10 or 11, 64-bit | both | |
 | Your own copy of GTA VI for Xbox Series, version **1.0.2.1** | both | Other versions won't work |
@@ -65,7 +73,7 @@ The mod works on its own if you only want the game's own characters.
 
 1. **Close the game.**
 2. Install **ViceHook** by following [its own steps](https://github.com/0x000NULL/vicehook#install).
-3. Download **`VicePeds-Mod-….zip`** from the [latest release](https://github.com/FrosttysBots/VicePeds/releases/latest) and unzip it.
+3. Download **`VicePeds-Mod-….zip`** from the [latest release](../../releases/latest) and unzip it.
 4. Open VODKA's mods folder: paste this into File Explorer's address bar and press Enter.
    ```
    %LOCALAPPDATA%\VODKA\mods
@@ -97,7 +105,7 @@ VODKA\mods\
    ```
    python -m pip install pillow
    ```
-3. Download **`VicePeds-Importer-….zip`** from the [latest release](https://github.com/FrosttysBots/VicePeds/releases/latest) and unzip it
+3. Download **`VicePeds-Importer-….zip`** from the [latest release](../../releases/latest) and unzip it
    anywhere. Keep the whole folder together, because the `.exe` needs the files beside it.
 4. Open **VicePeds Importer.exe**. Windows may say it doesn't know the app, because it isn't signed. If you trust it, choose
    **More info**, then **Run anyway**.
@@ -194,12 +202,12 @@ Press **F3**.
 
 | Key | Controller | Does |
 | --- | --- | --- |
-| F3 | | open or close the menu |
+| F3 | none | open or close the menu |
 | Up / Down | d-pad | move |
 | Enter | A | pick |
 | Backspace | B | back |
 | Left / Right | d-pad | turn the character in the preview |
-| Page Up / Page Down | | jump a page |
+| Page Up / Page Down | none | jump a page |
 
 **The mouse works too.** Point at a row to pick it, click to select, right click to go back. The wheel scrolls long lists, and
 you can drag the scroll bar at the side of the list. While the menu is open, the game doesn't get your clicks or the wheel, so
@@ -281,7 +289,7 @@ GTA VI. For anything else, pick the bones from the lists on the right, or let th
 
 ### What doesn't work yet
 
-| | |
+| What | How it is now |
 | --- | --- |
 | Faces | They don't move, and the eyes are still |
 | See-through parts | Hair and glass are solid |
@@ -303,13 +311,14 @@ don't have that problem.
 | --- | --- |
 | **F3 does nothing** | Check that `ViceHook.dll` and `VicePeds.asi` are both in VODKA's `mods` folder, then look at `ViceHook.log` there |
 | **My character isn't in the menu** | Restart the game: new ones load when it starts. **Custom Characters** in the menu says why a file was left out, and so does `Custom Characters\loader\log.txt` |
+| **"The character loader isn't installed"** | `Custom Characters\loader\CustomCharacters.exe` is missing from the `mods` folder. Copy everything from the zip's `mods` folder again. If the file disappears, look at what your antivirus has removed |
 | **"Installing needs Python 3.10 or newer"** | Install Python with **Add python.exe to PATH** ticked, then open the importer again |
 | **"Python needs its picture library, Pillow"** | Run `python -m pip install pillow` in Command Prompt |
 | **"Your Python is the Microsoft Store version"**, or **"The archive tool stopped (carve ...): The system cannot find the path specified"** | Windows keeps what the Store's Python writes under AppData in a private copy, so the files never reach VODKA's folder. Install Python from [python.org](https://www.python.org/downloads/) with **Add python.exe to PATH** ticked, run `py -3 -m pip install pillow`, then open the importer again. The Store one can stay |
 | **The importer can't find the game or VODKA** | Click the cog, then **Choose…** beside the folder |
 | **My model is white** | It has no colors in the file. Use **Fix textures** |
 | **Arms or legs bend wrong** | Check the bone list at the right, or click **Make a new rig** |
-| **Something else** | [Open an issue](https://github.com/FrosttysBots/VicePeds/issues). Say what you did, and add `ViceHook.log` or `%LOCALAPPDATA%\VicePeds\installer\last_error.txt`. They can have your Windows user name in them, so check first |
+| **Something else** | [Open an issue](../../issues). Say what you did, and add `ViceHook.log` or `%LOCALAPPDATA%\VicePeds\installer\last_error.txt`. They can have your Windows user name in them, so check first |
 
 ---
 
@@ -319,11 +328,12 @@ don't have that problem.
 
 ## Credits
 
+- **[VicePeds](https://github.com/FrosttysBots/VicePeds)** by FrosttysBots: the mod, the importer and the idea. This fork only builds on it.
 - **[ViceHook and vicerpf](https://github.com/0x000NULL)** by Ethan Aldrich. The mod runs on the first, and the importer packs
   files with a changed copy of the second.
 - **[VODKA](https://github.com/skuza-oss/vodka)** by skuza-oss.
 - [three.js](https://threejs.org), [Electron](https://www.electronjs.org), MinHook, bcpack-rs, forge9, ViceViewerVI and ScriptHook VI's
-  NativeDB. All licences are in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+  NativeDB, and [Kerosene](https://github.com/ACDevkit/Kerosene)'s addon header. All licences are in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 - Inspired by the Addon Peds mods for GTA V.
 
 VicePeds' own code is under the [MIT licence](LICENSE).
@@ -333,5 +343,3 @@ characters you import belong to whoever made them.
 
 <sub>The menu pictures here are drawn by the mod's own menu code outside the game, so the box that shows a live character in the game
 is empty in them.</sub>
-
-portwatch-verify-a4shqs00ndzd
