@@ -319,6 +319,48 @@ def main():
             levels[level] = reduce.fit(body, hair, most, writer.Character, head)
             if levels[level] is ch:  # never the source itself: the other levels are made from it
                 levels[level] = reduce.weld(ch, writer.Character)
+    # VP-IMPORT patch: restored carrier write removed in 268ab25; make.py/install.py still read it from --mod.
+    entries = {(e["name"], e["type"]): e for e in v.entries() if e.get("name")}
+    out_dir = os.path.join(a.mod, *ARCHIVE.split("/"))
+    os.makedirs(out_dir, exist_ok=True)
+
+    def put(name, ty, virtual, physical):
+        path = os.path.join(out_dir, f"{name}.{ty}")
+        open(path, "wb").write(writer.sized(virtual, physical))
+        print(f"  {name}.{ty}: virtual {len(virtual):,}, physical {len(physical):,}")
+
+    # the carrier: every file and level of detail gets the character
+    if a.into == "jeans":
+        if a.target == "jason":
+            stems = [t["prefix"] + "_pantswork_mr1_000_regular_mw_long_full"]
+            template = t["prefix"] + "_pantsjeans_mr1_002_regular_mw_long_full"
+        else:  # Lucia's slim jeans: her carrier, written from their own files
+            stems = [t["prefix"] + "_pantsjeans_fr1_001_slim_hw_long_full"]
+            template = stems[0]
+    else:
+        stems = [t["head"] + ("_eyes" if a.into == "eyes" else "")]
+    heads = [n for (n, ty) in entries if ty == "zdd" and any(n in (st, st + "+hi", st + "+lo") for st in stems)]
+    if len(heads) != 3 * len(stems):
+        raise SystemExit(f"the {a.into}' files are not all in the archive: found {heads}")
+    tall = [p[2] for p in levels["+hi"].positions]
+    # a giant fills the screen from further away, so it keeps its better levels for longer
+    stretch = min(max((max(tall) - min(tall)) / solid_body.JASON, 1.0), 8.0) if a.glb else 1.0
+    for name in sorted(heads):
+        source = name.replace(stems[0], template) if a.into == "jeans" else name
+        e = entries[(source, "zdd")]
+        data = v.cat(f"{source}.zdd")
+        if source != name:  # the file holds its own name once, as a hash
+            old, new = (struct.pack("<I", writer.joaat(x)) for x in (template, stems[0]))
+            at = data.find(old, 0, e["virtual"])
+            if data.count(old, 0, e["virtual"]) != 1:
+                raise SystemExit(f"{source}.zdd does not hold its name once")
+            data = data[:at] + new + data[at + 4:]
+        if a.textures:
+            data = plain_material(data, e["virtual"])
+        print(f"{name}.zdd:")
+        virtual, physical = writer.write_part(data, e["virtual"], levels[name[-3:] if name[-3:] in levels else ""],
+                                              log=lambda s: print("  " + s.strip()), stretch=stretch)
+        put(name, "zdd", virtual, physical)
     if a.all_pants:
         if a.into != "jeans":
             raise SystemExit("--all-pants needs --into jeans")
