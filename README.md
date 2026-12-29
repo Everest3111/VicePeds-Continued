@@ -47,35 +47,20 @@ stays stiff.
 
 ## New in this fork
 
-The numbers are reports on the [original's issues page](https://github.com/FrosttysBots/VicePeds/issues).
+| What | In this fork |
+| --- | --- |
+| Playing in Jason's or Lucia's place | Your character stays in every outfit. The real one no longer comes back asleep, in the shower or in sportswear |
+| Shops and wardrobes | They work again. What you buy doesn't show on the character |
+| Missions and random events | They no longer get stuck because clothes that lie about were missing |
+| After an autosave | You are changed back to your character by itself |
+| Sharper characters | Up to 44,000 triangles instead of 24,000, and full 2048 x 2048 images |
+| Wide or heavy characters | They no longer get stuck in doors, cars and on steps |
+| The importer | Finds a tail, ears and hair, brings two dummies to build on, and shows how far an install is |
 
-| Report | What was wrong | In this fork |
-| --- | --- | --- |
-| #4 | Eyebrows of the real Jason or Lucia showed through a character in their place | Hidden |
-| #4 | The real Jason or Lucia came back asleep, in the shower or in sportswear | The character stays in every outfit the leads have |
-| none | Clothes shops and wardrobes were locked with a character in Jason's or Lucia's place | You can use them again. What you buy doesn't show on the character |
-| none | People in the street who wear the same clothes as the leads turned into the character | They keep clothes of their own |
-| none | Shop dummies showed the character | Most wear clothes again. In the gun shop a dummy can still show the character |
-| none | Missions, random events, yard sales and loot with clothes lying about could get stuck, because those clothes were hidden with the leads' own | The clothes are there again |
-| none | With a helmet or clear glasses the police saw more of your face than in the original game | They see the same as in the original game |
-| none | Watches, a chain and flip-flops from the shops showed on the character | Hidden |
-| none | Depending on how the game was started, you saw the real Jason or Lucia instead of your character | Your character is there |
-| #7 | The importer stopped with `KeyError: 'source'` | A texture without an image gets a plain color, and the importer says which. WebP textures work |
-| #8 | After an autosave you were your own character | You are changed back to your pick by itself |
-| #12 | Low-poly characters with blurry textures | Up to 44,000 triangles in Lucia's place and 40,000 in Jason's instead of 24,000, and full 2048 x 2048 images for each of them |
-| none | Wide or heavy characters got stuck in doors, cars and on steps | Their body is never wider or heavier than the game's own |
-| new | The menu had no page in [Kerosene](https://github.com/ACDevkit/Kerosene) | If you have Kerosene, VicePeds is also under its **Addons**. You don't need it |
-| new | The importer | Finds a tail, ears and hair, brings two dummies to build on, saves projects, renames characters and moves Lucia's ankle tracker |
-| new | You couldn't see how far an install was | Each step shows its own percentage, with a bar for all of them. The numbers are measured, not guessed |
-| new | No way to see what the game dresses the leads in | **Settings › Clothing log** writes it to a file. Off from the start |
-| new | Characters got dirty and bloody | **Settings › Custom characters › Keep my character clean**, on from the start |
+**Coming from an older version?** Install or save your character once more with the new importer to get the fixes.
 
-Characters saved with an older version have to be opened in the importer and saved once more to get their own images.
-
-To get the fixes for a character in Jason's or Lucia's place, **install it once more** with the new importer.
-
-**Not solved:** #5 (changing back after an OStimGTA animation), #9 (Microsoft Defender removes the original's download; build it
-[from source](docs/BUILDING.md) if you want to be sure), #11 (the game refuses some characters).
+**Not solved:** changing back after an OStimGTA animation (#5), Microsoft Defender removing the original's download (#9), and some characters
+the game refuses (#11). The numbers are reports on the [original's issues page](https://github.com/FrosttysBots/VicePeds/issues).
 
 ---
 
