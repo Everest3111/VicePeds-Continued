@@ -198,6 +198,28 @@ def test_shapes(rest, marker=False, streamed=False, paired=False, combined=False
     return ch
 
 
+PARTS = 30  # the pieces of the work main() calls progress() after; going through the outfit files is 16 of them
+
+
+def progress(done):
+    """For install.py's percentage: how many of the pieces are done."""
+    print(f"PART {done} {PARTS}", flush=True)
+
+
+def reader(start, pieces, files):
+    """A function to call after each of FILES files, which are PIECES pieces from START on."""
+    have = said = 0
+
+    def one():
+        nonlocal have, said
+        have += 1
+        now = min(pieces, pieces * have // files)
+        if now > said:
+            said = now
+            progress(start + now)
+    return one
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("glb", nargs="?", help="the character, as the importer exports it")
@@ -298,6 +320,7 @@ def main():
     if into:
         move_weights(ch, into)
         print(f"  {len(into)} bones that move little were joined with the ones above them: {len(ch.bones)} left")
+    progress(1)
     levels = {"+hi": ch, "": ch, "+lo": ch}
     if a.glb:
         # hair apart from the rest, so that it takes a set share of the triangles
@@ -333,6 +356,7 @@ def main():
     tall = [p[2] for p in levels["+hi"].positions]
     # a giant fills the screen from further away, so it keeps its better levels for longer
     stretch = min(max((max(tall) - min(tall)) / solid_body.JASON, 1.0), 8.0) if a.glb else 1.0
+    progress(2)
     entries = {(e["name"], e["type"]): e for e in v.entries() if e.get("name")}
     out_dir = os.path.join(a.mod, *ARCHIVE.split("/"))
     os.makedirs(out_dir, exist_ok=True)
@@ -395,6 +419,7 @@ def main():
         os.makedirs(os.path.dirname(out), exist_ok=True)
         with open(out, "wb") as f:
             f.write(data)
+    progress(3)
     # the head's face data, one file per level of detail
     for suffix in (("", "_lod", "_lod2", "_lod3") if a.into == "head" else ()):
         name = t["head"] + suffix
@@ -431,6 +456,7 @@ def main():
             put(name, "zdd", virtual, physical)
             hidden += 1
         print(f"hidden pieces: {hidden}; left as they are: {skipped}")
+    progress(4)
     lamp_moved = False
     if a.target == "lucia" and a.into == "jeans" and a.glb:  # the story's ankle tracker, on this character's shin
         import anklet
@@ -464,6 +490,8 @@ def main():
         own_out = None
         with tempfile.TemporaryDirectory() as folder:
             v.run("extract", "-o", folder, OUTFITS)
+            progress(5)
+            story.read = wardrobe.read = reader(5, 16, 5 * sum(f.endswith(".zkit") for _, _, fs in os.walk(folder) for f in fs))  # five times over
             taken = story.named_ids(folder)  # for story.mannequins
             story.menu(v.run("cat", "data.rpf/data/dynamic_art/shop_swatches.zmt"), v.run("cat", "packs.rpf/packs/base/data/kit_settings.zmt"),
                        v.run("cat", CATALOG))  # never overwritten
@@ -503,6 +531,7 @@ def main():
                     os.makedirs(os.path.dirname(dest), exist_ok=True)
                     open(dest, "wb").write(writer.sized(data, b""))
                 print(f"  {len(copies)} items the lead shares are the lead's alone now; the others wear copies of them ({len(theirs)} outfit files): {copies}")
+        progress(21)
         print(f"outfits: {len(shared):,} kits and items are worn by other characters and stay as they are")
         before = wardrobe.records(text.split("\n"))
         text, changed = wardrobe.redirect(text, a.kits, shared, carrier=dress["carrier"], pick=dress["lower"],
@@ -518,6 +547,7 @@ def main():
             print(f"  {len(selves)} things of the shops that name a piece themselves draw nothing: {selves}")
         if a.textures and own_out:  # her own file keeps a copy of 47 of these items, each with its own colours, and the
             # list's 0 didn't reach it (seen in game: flat grey areas on the lead only, a spawned copy is clean): 0 there too
+            progress(22)
             data, n = bytearray(open(own_out, "rb").read()), 0
             for kid, _ in changed:
                 line, parent = before[0][kid]
@@ -538,6 +568,7 @@ def main():
             open(own_out, "wb").write(data)
             print(f"  {dress['own']}: {n} of the own copies lost their colours")
             text, met, moved, faded, other = story.both_copies(text, own_was, story.patch.pairs, dress["carrier"])  # the list's copies too
+            progress(23)
             print(f"  the list's own copies: {met} outfits, {moved} pieces changed, {faded} worn-out amounts set to 0; {other} variants in other outfits")
         if a.hide_target:  # no faded clothes, the character would fade with them (story.unfade)
             dest = os.path.join(a.mod, *OUTFITS.split("/"), dress["own"])
@@ -552,6 +583,7 @@ def main():
             text, mine, dyed = story.plain(text, dress["carrier"])  # no tint or dye on what draws the character
             text, data, cleared, blocks = story.own_images(text, data, own_xml, mine)  # no images of their own
             print(f"  images of their own taken from {cleared} and {blocks} variants in {dress['own']}")
+            progress(24)
             data, own_dyed, copies = story.plain_own(data, own_xml, mine)
             if a.target in story.NET:  # what draws the character in the shower
                 data, net_dyed, net_found = story.net_own(data, own_xml, a.target)
@@ -562,6 +594,7 @@ def main():
             text, data, prints, own_prints = story.no_print(text, data, mine, a.target)  # no print of the garment on the character
             print(f"  prints taken from {prints} items that draw the character and {own_prints} of {dress['own']}")
             text, data = story.out_of_under(text, data, a.target)  # no print of the leggings she wears undressed
+            progress(25)
             data, hats, refs = story.bare_head(data, own_xml, wardrobe.piece_names(a.kits))  # its own hats and glasses too
             print(f"  {dress['own']}: {hats} hat, glasses, hair and beard kits of its own draw nothing ({refs} references)")
             os.makedirs(os.path.dirname(dest), exist_ok=True)
@@ -575,16 +608,20 @@ def main():
             if a.target in story.NET:  # shown without any trousers too, in the shower
                 text, pieces = story.net(text, a.target, dress["carrier"])
                 print(f"  without trousers the character is drawn by {' and by '.join(pieces)}")
+            progress(26)
             text, dolls, given, lack = story.mannequins(text, game_text, taken, wardrobe.piece_names(a.kits), a.target)
             print(f"  mannequins: {dolls} outfits, {len(given)} items of theirs kept as in the game; no room for {len(lack)}: {lack}")
+            progress(27)
             text, settings, copies, stand, lack = story.things(text, game_text, settings, settings_game, taken, wardrobe.piece_names(a.kits))
             dest = os.path.join(a.mod, *SETTINGS.split("/")) + ".xml"
             os.makedirs(os.path.dirname(dest), exist_ok=True)
             open(dest, "w", encoding="utf-8", newline="\n").write(settings)
             print(f"  things that lie about: {len(copies)} items as in the game, {len(stand)} in another colour or cut, {len(lack)} stay hidden: {lack}")
         os.makedirs(os.path.dirname(out), exist_ok=True)
+        progress(28)
         open(out, "w", encoding="utf-8", newline="\n").write(text)
         print(f"wardrobe: {len(changed)} trousers and shorts items now draw the carrier ({os.path.relpath(out, a.mod)})")
+    progress(29)
     if a.own_skeleton:
         data, moved = skeleton.write(fragment_data, fragment_virt, own)
         off = skeleton.check(data, fragment_virt, own)
@@ -633,6 +670,7 @@ def main():
         with open(peds, "w", encoding="utf-8", newline="\n") as f:
             f.write(text)
         print(f"skeleton: {moved} bones moved to the character's lengths, within {off * 1000:.2f} mm")
+    progress(30)
     if a.images:
         print(f"textures: the character's own two images, {a.images[0]} and {a.images[1]}")
     elif a.textures:

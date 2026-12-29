@@ -232,7 +232,7 @@ index 4631f1d..fa7295f 100644
      fn a_cut_off_archive_for_a_nested_one_is_refused() {
          let ctx = ctx();
 diff --git a/tools/modloader/vicerpf_mods.cpp b/tools/modloader/vicerpf_mods.cpp
-index a7058c6..da3b7d9 100644
+index a7058c6..684ee81 100644
 --- a/tools/modloader/vicerpf_mods.cpp
 +++ b/tools/modloader/vicerpf_mods.cpp
 @@ -18,6 +18,7 @@
@@ -243,7 +243,51 @@ index a7058c6..da3b7d9 100644
  #include <cstdint>
  #include <cstring>
  #include <cwctype>
-@@ -112,6 +113,34 @@ using Read = BOOL(WINAPI*)(HANDLE, LPVOID, DWORD, LPDWORD, LPOVERLAPPED);
+@@ -86,6 +87,31 @@ std::wstring belowGame(const wchar_t* path) {
+     return out;
+ }
+ 
++// A game that is this process's own exe can open its archives by their whole path, D:/Games/.../packs.rpf, not on a
++// drive of its own. The game folder is then the nearest one above the file that holds the game's executable; found
++// once, taken off every path below it. Not the folder the layer names in a file: that can be the other side of a
++// junction. Off for every game that is loaded into another program.
++bool g_ownExe = false;
++std::mutex g_folderLock;
++std::wstring g_folder;  // as belowGame gives it
++
++std::wstring belowFolder(const wchar_t* path, std::wstring p) {
++    if (!g_ownExe || !wcschr(path, L':')) return p;
++    std::lock_guard<std::mutex> lock(g_folderLock);
++    if (g_folder.empty()) {
++        std::wstring dir = path;
++        for (size_t at; (at = dir.find_last_of(L"/\x5C")) != std::wstring::npos && at > 0;) {
++            dir.resize(at);
++            if (GetFileAttributesW((dir + kSep + L"game_scarlett_master.exe").c_str()) == INVALID_FILE_ATTRIBUTES) continue;
++            g_folder = belowGame(dir.c_str());
++            logf(L"game folder: %s", dir.c_str());
++            break;
++        }
++    }
++    if (!g_folder.empty() && p.size() > g_folder.size() && p.compare(0, g_folder.size(), g_folder) == 0 && p[g_folder.size()] == kSep) p.erase(0, g_folder.size());
++    return p;
++}
++
+ bool endsWith(const std::wstring& s, const wchar_t* tail) {
+     size_t n = wcslen(tail);
+     return s.size() >= n && s.compare(s.size() - n, n, tail) == 0;
+@@ -95,7 +121,10 @@ bool endsWith(const std::wstring& s, const wchar_t* tail) {
+ const wchar_t* modFor(const wchar_t* path, DWORD access) {
+     if (!path) return nullptr;
+     std::wstring p = belowGame(path);
+-    if ((endsWith(p, L".rpf") || endsWith(p, L".ttpf")) && g_seen.fetch_add(1) < 400) logf(L"open %s", path);
++    if (endsWith(p, L".rpf") || endsWith(p, L".ttpf")) {
++        p = belowFolder(path, p);
++        if (g_seen.fetch_add(1) < 400) logf(L"open %s", path);
++    }
+     if (access & (GENERIC_WRITE | GENERIC_ALL)) return nullptr;
+     for (auto& m : g_mods) {
+         if (p == m.first) {
+@@ -112,6 +141,34 @@ using Read = BOOL(WINAPI*)(HANDLE, LPVOID, DWORD, LPDWORD, LPOVERLAPPED);
  CreateW g_createW = nullptr;
  Create2 g_create2 = nullptr;
  Read g_read = nullptr;
@@ -278,7 +322,7 @@ index a7058c6..da3b7d9 100644
  using Close = BOOL(WINAPI*)(HANDLE);
  Close g_close = nullptr;
  
-@@ -179,7 +208,8 @@ HANDLE WINAPI hkCreateW(LPCWSTR path, DWORD access, DWORD share, LPSECURITY_ATTR
+@@ -179,7 +236,8 @@ HANDLE WINAPI hkCreateW(LPCWSTR path, DWORD access, DWORD share, LPSECURITY_ATTR
      const wchar_t* mod = modFor(path, access);
      // rebuilt archives are shared for writing: vicerpf mod live writes same-size edits into them
      DWORD modShare = mod ? share | FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE : share;
@@ -288,7 +332,7 @@ index a7058c6..da3b7d9 100644
      if (fallBack(h, mod, path)) return g_createW(path, access, share, sa, disp, flags, tmpl);
      remember(h, mod);
      return h;
-@@ -188,7 +218,8 @@ HANDLE WINAPI hkCreateW(LPCWSTR path, DWORD access, DWORD share, LPSECURITY_ATTR
+@@ -188,7 +246,8 @@ HANDLE WINAPI hkCreateW(LPCWSTR path, DWORD access, DWORD share, LPSECURITY_ATTR
  HANDLE WINAPI hkCreate2(LPCWSTR path, DWORD access, DWORD share, DWORD disp, void* params) {
      const wchar_t* mod = modFor(path, access);
      DWORD modShare = mod ? share | FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE : share;
@@ -298,7 +342,7 @@ index a7058c6..da3b7d9 100644
      if (fallBack(h, mod, path)) return g_create2(path, access, share, disp, params);
      remember(h, mod);
      return h;
-@@ -260,29 +291,86 @@ std::vector<std::wstring> splitArgs(const std::wstring& line) {
+@@ -260,29 +319,86 @@ std::vector<std::wstring> splitArgs(const std::wstring& line) {
      return out;
  }
  
@@ -396,7 +440,7 @@ index a7058c6..da3b7d9 100644
  }
  
  // The archive signature check. Mounting an archive runs `check = !(device->flags & 1)` and, when set,
-@@ -343,7 +431,20 @@ void hookFiles() {
+@@ -343,7 +459,20 @@ void hookFiles() {
      }
  }
  
@@ -418,7 +462,7 @@ index a7058c6..da3b7d9 100644
  void* hkEntry(void* a, void* b, void* c, void* d) {
      hookFiles();
      return g_entry(a, b, c, d);
-@@ -364,10 +465,12 @@ void install(uint8_t* base, bool bound = false) {
+@@ -364,10 +493,12 @@ void install(uint8_t* base, bool bound = false) {
          return;
      }
      if (bound) return hookFiles();
@@ -435,3 +479,11 @@ index a7058c6..da3b7d9 100644
  }
  
  struct UNICODE_STR { USHORT Length, MaximumLength; PWSTR Buffer; };
+@@ -431,6 +562,7 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, void*) {
+     auto exeNt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(exe + reinterpret_cast<const IMAGE_DOS_HEADER*>(exe)->e_lfanew);
+     if (namesGamePdb(exe, exeNt->OptionalHeader.SizeOfImage) && !g_done.exchange(true)) {
+         logf(L"the game is this process's own executable (a PC build)");
++        g_ownExe = true;
+         install(exe, true);
+         return TRUE;
+     }

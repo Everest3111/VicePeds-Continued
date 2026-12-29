@@ -1208,16 +1208,40 @@ function gameText(text, kind) {
   $("gameText").textContent = text || "";
   $("gameText").className = kind || "";
 }
+// The bar over the steps: all of them together, from what each one says it has done (counted or measured by the tools, never guessed).
+let gameClock = 0;
+function gameProgress() {
+  const start = performance.now();
+  const show = () => {
+    const s = Math.floor((performance.now() - start) / 1000);
+    const done = Math.floor([...$("gameSteps").children].reduce((sum, li) => sum + parseInt(li.dataset.percent), 0) / gameState.steps.length);
+    $("gameBar").setAttribute("aria-valuenow", done);
+    $("gameBar").firstElementChild.style.width = `${done}%`;
+    $("gameTime").textContent = `${done}% · ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  };
+  show();
+  $("gameProgress").classList.remove("hidden");
+  gameClock = setInterval(show, 250);
+}
+function gameProgressEnd() {
+  clearInterval(gameClock);
+  $("gameProgress").classList.add("hidden");
+}
+// One step in the list, with how much of it is done.
+function stepItem(label, kind) {
+  const li = Object.assign(document.createElement("li"), { className: kind, textContent: label });
+  li.dataset.percent = kind === "ok" ? "100%" : "0%";
+  return li;
+}
+function gamePart(step, part) {
+  const now = $("gameSteps").children[gameState.steps.findIndex(([id]) => id === step)];
+  if (now && now.className === "now") now.dataset.percent = `${part}%`;
+}
 function gameStep(step) {
   const at = gameState.steps.findIndex(([id]) => id === step);
   if (at < 0) return;
   $("gameSteps").replaceChildren(
-    ...gameState.steps.map(([, label], i) => {
-      const li = document.createElement("li");
-      li.className = i < at ? "ok" : i === at ? "now" : "todo";
-      li.textContent = label;
-      return li;
-    }),
+    ...gameState.steps.map(([, label], i) => stepItem(label, i < at ? "ok" : i === at ? "now" : "todo")),
   );
 }
 // Why the fitted character can't be installed now, or "".
@@ -1349,6 +1373,7 @@ async function runGame(action, start) {
     if (action === "install" || action === "character") {
       $("gameSteps").classList.remove("hidden");
       gameStep("export");
+      gameProgress();
       const moving = state.moving;
       if (action === "character" && moving.size) (state.moving = new Map()), doFit();
       try {
@@ -1362,6 +1387,7 @@ async function runGame(action, start) {
     console.error(e);
     r = { error: e.message };
   }
+  gameProgressEnd();
   gameState.busy = false;
   if (action === "character") return savedCharacter(r);
   if (!r.error) gameState.last = r.status;
@@ -1375,7 +1401,7 @@ async function runGame(action, start) {
   } else {
     if (action === "install") {
       state.installed = true;
-      $("gameSteps").replaceChildren(...GAME_STEPS.map(([, label]) => Object.assign(document.createElement("li"), { className: "ok", textContent: label })));
+      $("gameSteps").replaceChildren(...GAME_STEPS.map(([, label]) => stepItem(label, "ok")));
     } else $("gameSteps").classList.add("hidden");
     const who = WHO[gameSlot()], mine = gameState.last && gameState.last.slots ? gameState.last.slots[gameSlot()] : name;
     const text = action === "install" ? `${mine || name} is in the game. Start it and play as ${who}.`
@@ -1398,7 +1424,7 @@ function savedCharacter(r) {
     const now = $("gameSteps").querySelector(".now");
     if (now) now.className = "error";
   } else {
-    $("gameSteps").replaceChildren(...NEW_STEPS.map(([, label]) => Object.assign(document.createElement("li"), { className: "ok", textContent: label })));
+    $("gameSteps").replaceChildren(...NEW_STEPS.map(([, label]) => stepItem(label, "ok")));
     const text = !r.in_game
       ? `Saved ${r.file}. The game loads characters from Custom Characters in its mods folder, so move it there to use it.`
       : r.loader
@@ -1442,7 +1468,8 @@ for (const b of $("gameSlot").children)
   };
 $("gameSwap").onclick = () => runGame("swap", "Changing the two over…");
 if (host)
-  host.onGameStep(({ step, text }) => {
+  host.onGameStep(({ step, text, part, of }) => {
+    if (part !== undefined) return gamePart(of, part);
     gameStep(step);
     gameText(step === "wait" ? text : "This will take a couple of minutes. You can leave it running.");
   });

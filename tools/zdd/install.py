@@ -31,6 +31,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -67,6 +68,11 @@ def say(**what):
         return True
     except OSError:
         return False
+
+
+def progress(step, done, total):
+    """How far STEP is: DONE of TOTAL, counted or measured. Not a "step" line, so that places.py doesn't count it as one."""
+    say(part=min(100, int(100 * done / total)) if total else 0, of=step)
 
 
 def settings():
@@ -348,6 +354,7 @@ def exchange(new, new_root):
         for src, dst in moves:
             move(src, dst)
             done.append((src, dst))
+            progress("install", len(done), len(moves))
         if new:
             new["files"] = {rel: mark(at(RPF, rel)) for rel in new["files"]}
         shelf = r["shelf"] if again else here or (None if new and new_root == OLD else r["shelf"])
@@ -410,8 +417,19 @@ def vicerpf(args, cwd=GAME):
 def tool(args, isolated=False):
     """Run one of the tools here and return what it printed; its last line is the reason when it fails."""
     cmd = [sys.executable, *(["-I"] if isolated else []), "-X", "utf8", *args]
-    p = subprocess.run(cmd, capture_output=True, creationflags=QUIET, env={**os.environ, "VICERPF_NAMES": NAMES}, cwd=HERE)
-    out, err = p.stdout.decode(errors="replace"), p.stderr.decode(errors="replace").strip()
+    with tempfile.TemporaryFile() as errors:
+        p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=errors, creationflags=QUIET, env={**os.environ, "VICERPF_NAMES": NAMES}, cwd=HERE)
+        lines = []
+        for line in p.stdout:
+            line = line.decode(errors="replace").replace("\r\n", "\n")
+            m = re.fullmatch(r"PART (\d+) (\d+)\s*", line)
+            if m:
+                progress("model", int(m[1]), int(m[2]))
+            else:
+                lines.append(line)
+        p.wait()
+        errors.seek(0)
+        out, err = "".join(lines), errors.read().decode(errors="replace").strip()
     try:  # what the last build said, for when something looks wrong in game
         with open(os.path.join(WORK, "last_build.txt"), "a", encoding="utf-8") as f:
             f.write(f"== {os.path.basename(args[0])} {' '.join(a for a in args[1:] if not os.path.isabs(a))}\n{out}\n{err}\n")
@@ -434,26 +452,66 @@ def store_index(path):
     return head[i + 16:i + 16 + 16 * count:1], head[i + 16 + 16 * count:i + 16 + 24 * count], count
 
 
+class Written(threading.Thread):
+    """Says how much of FILES is written below ROOT while they are being packed: bytes there, of the bytes the game's own have."""
+
+    def __init__(self, root, files):
+        super().__init__(daemon=True)
+        self.paths, self.total, self.end = [at(root, rel) for rel in files], sum(os.path.getsize(at(GAME, rel)) for rel in files), threading.Event()
+
+    def __enter__(self):
+        self.start()
+
+    def __exit__(self, *_):
+        self.end.set()
+        self.join()
+
+    def run(self):
+        said = -1
+        while not self.end.wait(0.5):
+            have = 0
+            for p in self.paths:
+                try:
+                    have += os.path.getsize(p)
+                except OSError:
+                    pass  # not begun yet
+            now = min(99, int(100 * have / self.total))  # packed ones differ a little in size: 100 is when it is done
+            if now > said:
+                said = now
+                progress("pack", now, 100)
+
+
 def verify(mod, staged):
     """Read the packed files back: the parts, the clothes list and the images are the ones built, the rest is the game's."""
     import solid_body
     import skeleton
     folder = at(mod, MODELS)
     names = sorted(os.listdir(folder))
+    bones = [(f"{skeleton.FRAGMENTS}/{k['spare']}.zft", f"{skeleton.FRAGMENTS}/{k['shared']}.zft") for k in skeleton.SKELETONS.values()]
+    # what is compared: each part, three of the game's own, the list of clothes, the bodies, each skeleton, the images
+    total, done = len(names) + 3 + 1 + 1 + len(bones) + 1, 0
+
+    def checked():
+        nonlocal done
+        done += 1
+        progress("check", done, total)
     for f in names:
         with open(os.path.join(folder, f), "rb") as part:
             if vicerpf(["cat", f"{MODELS}/{f}"], staged) != part.read()[16:]:
                 raise Stop(f"{f} didn't come back from the packed file as it was built")
+        checked()
     for f in ("player_story000_00_head_fr1_lat_000_m.zdd", "player_story000_01_head_mr1_cau_000_m_eyes.zdd",
               "player_story000_01_pantsjeans_mr1_002_regular_mw_long_full+hi.zdd"):
         if f not in names and vicerpf(["cat", f"{MODELS}/{f}"], staged) != vicerpf(["cat", f"{MODELS}/{f}"]):
             raise Stop(f"{f} should be the game's own, and it isn't")
+        checked()
     with tempfile.TemporaryDirectory(dir=WORK) as tmp:
         vicerpf(["convert", "-o", tmp, KITS], staged)
         back = [os.path.join(d, f) for d, _, fs in os.walk(tmp) for f in fs]
         with open(at(mod, KITS) + ".xml", encoding="utf-8") as want, open(back[0], encoding="utf-8") as got:
             if want.read() != got.read():
                 raise Stop("the list of clothes didn't come back from the packed file as it was built")
+    checked()
     if os.path.isfile(at(mod, solid_body.BOUNDS_ENTRY) + ".xml"):
         with tempfile.TemporaryDirectory(dir=WORK) as tmp:
             vicerpf(["convert", "-o", tmp, solid_body.BOUNDS_ENTRY], staged)
@@ -464,9 +522,12 @@ def verify(mod, staged):
         for other in ("data.rpf/data/tune/playerinfo.zmt", "data.rpf/data/motiontaskdata.zmt"):
             if vicerpf(["cat", other], staged) != vicerpf(["cat", other]):
                 raise Stop(f"{other} should be the game's own, and it isn't")
-    for spare, shared_name in ((k["spare"], k["shared"]) for k in skeleton.SKELETONS.values()):
-        verify_skeleton(mod, staged, f"{skeleton.FRAGMENTS}/{spare}.zft", f"{skeleton.FRAGMENTS}/{shared_name}.zft")
+    checked()
+    for spare, shared in bones:
+        verify_skeleton(mod, staged, spare, shared)
+        checked()
     verify_images(mod, staged)
+    checked()
 
 
 def verify_skeleton(mod, staged, bones, shared):
@@ -619,7 +680,8 @@ def build_and_place(plan):
         if not re.search(r"\b0 errors, 0 warnings", said):
             raise Stop("The built files didn't pass the check: " + said.strip()[-300:])
         say(step="pack", text="Packing the game's archives")
-        vicerpf(["mod", "pack", GAME, mod, "-o", staged])
+        with Written(staged, files):
+            vicerpf(["mod", "pack", GAME, mod, "-o", staged])
         if not os.path.isdir(at(mod, STORE)):  # no image replaced, so the store stays the game's
             os.makedirs(os.path.dirname(at(staged, STORE)), exist_ok=True)
             shutil.copyfile(at(GAME, STORE), at(staged, STORE))

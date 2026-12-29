@@ -93,6 +93,10 @@ def lone_at(data, words, value, ids):
     return near
 
 
+def read():
+    """Called for each outfit file that was gone through. build.py counts them for the percentage."""
+
+
 def shared_kits(folder, kit_ids, own=OWN_OUTFITS, chance=None):
     """The ids of `kit_ids` that the outfit file of any character but the target names. FOLDER holds the extracted
     .zkit files of packs.rpf/packs/base/data/character_kits_streamed.rpf. An id a file holds once (lone_at) next to
@@ -121,6 +125,7 @@ def shared_kits(folder, kit_ids, own=OWN_OUTFITS, chance=None):
                 out.add(ids[x])
             else:
                 maybe.setdefault(ids[x], set()).update(near)
+        read()
     if not others or not found_own:
         raise ValueError(f"{folder}: {others} outfit files, the target's own {'found' if found_own else 'missing'}")
     maybe = {k: near for k, near in maybe.items() if k not in out}
@@ -130,6 +135,7 @@ def shared_kits(folder, kit_ids, own=OWN_OUTFITS, chance=None):
             with open(path, "rb") as f:
                 data = f.read()
             held.update(set(array.array("I", data[:len(data) // 4 * 4])) & need)
+            read()
     for k, near in maybe.items():
         if any(held[w] > 1 for w in near):
             out.add(k)

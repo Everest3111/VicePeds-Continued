@@ -7,7 +7,7 @@
 <title>VicePeds Continued Importer</title>
 <link rel="icon" href="art/icon.ico">
 <style>
-  /* The look of Eve's Mod Installer: deep sea blue panels, light blue for what you do, green for what is fine, yellow for warnings. */
+  /* The look: deep sea blue panels, light blue for what you do, green for what is fine, yellow for warnings. */
   :root {
     color-scheme: dark;
     --bg: #06131b; --panel: #0b202c; --raise: #12303f; --hover: #1a4256; --line: #1d4456;
@@ -218,7 +218,13 @@
   #gameBox ul.list { margin-bottom: 14px; }
   #savedOnes { border-top: 1px solid var(--line); margin-top: 18px; padding-top: 14px; } #savedOnes h4 { margin: 0 0 4px; font: 600 14px/1.2 var(--head); } #savedOnes p { margin-bottom: 8px; } #savedRows { max-height: 190px; overflow-y: auto; margin-right: -6px; padding-right: 6px; } .savedRow { display: grid; grid-template-columns: 1fr 58px 92px; gap: 8px; align-items: center; padding: 3px 0; } .savedRow small { color: var(--dim); }
   #gameBox .buttons { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 20px; } #gameBox .buttons .grow { display: none; } #gameClose { margin-left: auto; }
-  #gameSteps li.now::before { content: "▸"; color: var(--accent); } #gameBox #gameSteps li.now { color: var(--text); font-weight: 600; } #gameBox #gameSteps li.todo { color: #6f96a6; }
+  #gameProgress { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; } #gameProgress.hidden { display: none; }
+  #gameTime { color: var(--dim); font-size: 12px; font-variant-numeric: tabular-nums; }
+  #gameBar { flex: 1; height: 8px; border-radius: 4px; overflow: hidden; background: rgba(255, 255, 255, .1); } #gameBar i { display: block; height: 100%; width: 0; border-radius: 4px; background: var(--accent); transition: width .3s linear; }
+  @keyframes gameSpin { to { transform: rotate(360deg); } }
+  #gameSteps li { display: flex; } #gameSteps li[data-percent]::after { content: attr(data-percent); margin-left: auto; color: var(--accent); font-variant-numeric: tabular-nums; }
+  #gameBox #gameSteps li.todo::after { color: inherit; }
+  #gameSteps li.now::before { content: ""; box-sizing: border-box; width: 12px; height: 12px; margin-top: 4px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .2); border-top-color: var(--accent); animation: gameSpin .9s linear infinite; } #gameBox #gameSteps li.now { color: var(--text); font-weight: 600; } #gameBox #gameSteps li.todo { color: #6f96a6; }
   /* Settings: what it is at the left, the choice at the right. */
   #setBox .card { width: 620px; } #setBox h4 { margin: 18px 0 2px; font: 600 14px/1.2 var(--head); } #setBox h3 + h4, #setBox h3 + .desktop h4 { margin-top: 0; }
   #setBox .set { display: flex; align-items: center; gap: 16px; padding: 6px 0; } #setBox .set > :first-child { flex: 1; min-width: 0; }
@@ -444,6 +450,7 @@
     many, and the two options above don't matter: a new character always keeps the model's own proportions. Its tail, ears and hair don't move by themselves, though: that works in Jason's or Lucia's place. The game skeleton
     you fitted to decides the body: male gives a man's, female a woman's (Lucia's skeleton).</p>
   <p id="gameTall" class="hidden"></p>
+  <div id="gameProgress" class="hidden"><div id="gameBar" role="progressbar" aria-label="Install" aria-valuemin="0" aria-valuemax="100"><i></i></div><span id="gameTime"></span></div>
   <ul id="gameSteps" class="list hidden"></ul>
   <p id="gameText"></p>
   <p id="gameNote" class="small"></p>

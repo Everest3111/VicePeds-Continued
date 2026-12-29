@@ -127,7 +127,7 @@ function runInstall(args, onStep, script = INSTALL) {
         } catch {
           continue;
         }
-        if (said.step) onStep(said);
+        if (said.step || said.part !== undefined) onStep(said);
         else last = said;
       }
     });

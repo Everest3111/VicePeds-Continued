@@ -11,6 +11,10 @@
   <a href="#troubleshooting">Troubleshooting</a>
 </p>
 
+<p align="center">
+  <a href="../../releases/latest"><img src="docs/images/badge-release.svg" alt="Release: v1.1.0"></a>
+</p>
+
 ![The menu in the game: Custom Characters, with the blue dummy in the preview](docs/images/menu-blue-dummy.jpg)
 ![The blue dummy from the importer, standing on a jetty in the game](docs/images/blue-dummy-in-the-world.jpg)
 
@@ -19,7 +23,7 @@
 > **This is a fork.** VicePeds is made by [FrosttysBots](https://github.com/FrosttysBots/VicePeds), who has no time for it any more and
 > asked for somebody to go on with it. This one starts from version 1.0.6. What is different is under [New in this fork](#new-in-this-fork).
 >
-> **1.1.0-rc1 is a pre-release.** Get it under [Releases](../../releases). Most of its fixes have been played, some still need testing. If something is wrong,
+> **1.1.0 is the first full release.** Get it under [Releases](../../releases/latest). If something is wrong,
 > [open an issue](../../issues). The original's last version is [1.0.6](https://github.com/FrosttysBots/VicePeds/releases/latest).
 >
 > The files keep their names (`VicePeds.asi` and so on), so it goes over the original and you never have both.
@@ -55,12 +59,14 @@ The numbers are reports on the [original's issues page](https://github.com/Frost
 | none | Missions, random events, yard sales and loot with clothes lying about could get stuck, because those clothes were hidden with the leads' own | The clothes are there again |
 | none | With a helmet or clear glasses the police saw more of your face than in the original game | They see the same as in the original game |
 | none | Watches, a chain and flip-flops from the shops showed on the character | Hidden |
+| none | Depending on how the game was started, you saw the real Jason or Lucia instead of your character | Your character is there |
 | #7 | The importer stopped with `KeyError: 'source'` | A texture without an image gets a plain color, and the importer says which. WebP textures work |
 | #8 | After an autosave you were your own character | You are changed back to your pick by itself |
 | #12 | Low-poly characters with blurry textures | Up to 44,000 triangles in Lucia's place and 40,000 in Jason's instead of 24,000, and full 2048 x 2048 images for each of them |
 | none | Wide or heavy characters got stuck in doors, cars and on steps | Their body is never wider or heavier than the game's own |
 | new | The menu had no page in [Kerosene](https://github.com/ACDevkit/Kerosene) | If you have Kerosene, VicePeds is also under its **Addons**. You don't need it |
 | new | The importer | Finds a tail, ears and hair, brings two dummies to build on, saves projects, renames characters and moves Lucia's ankle tracker |
+| new | You couldn't see how far an install was | Each step shows its own percentage, with a bar for all of them. The numbers are measured, not guessed |
 | new | No way to see what the game dresses the leads in | **Settings › Clothing log** writes it to a file. Off from the start |
 | new | Characters got dirty and bloody | **Settings › Custom characters › Keep my character clean**, on from the start |
 
@@ -110,7 +116,7 @@ mods\
     └── loader\
 ```
 
-6. Get **ViceDynamics** from [its releases](https://github.com/Everest3111/ViceDynamics/releases) (take the newest) and copy `ViceDynamics.asi` into the same folder. If an old `VicePhysics.asi`
+6. Get **ViceDynamics** from [its releases](https://github.com/Everest3111/ViceDynamics/releases) and copy `ViceDynamics.asi` into the same folder. Take the newest **pre-release (rc)**. The older normal version, 0.14.0, is there too if you prefer it, but without moving eyes, and its file is still called `VicePhysics.asi`. If an old `VicePhysics.asi`
    is there, delete it. **You can skip this step**, but then tails, ears, hair and eyes don't move.
 7. Start the game. This shows up when you load in:
 

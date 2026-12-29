@@ -174,6 +174,7 @@ def split(text, folder, own, shared, names, target="lucia"):
             if f.endswith(".zkit"):
                 d = open(os.path.join(at, f), "rb").read()
                 named |= set(array.array("I", d[:len(d) // 4 * 4]))
+                read()
     named |= {int(m[2], 16) for p in text.split(ONE)[1:] for m in PAIR.finditer(p)}  # the list's own outfits name items too
     spans, first = {}, None
     for i, line in enumerate(lines):
@@ -694,6 +695,10 @@ def both_copies(text, xml, pairs, carrier):
     return ONE.join([head, *parts]), met, moved, faded, other
 
 
+def read():
+    """Called for each outfit file that was gone through. build.py counts them for the percentage."""
+
+
 def named_ids(folder):
     """Every 4-byte word of the outfit files in FOLDER: what they may name."""
     import array
@@ -704,6 +709,7 @@ def named_ids(folder):
             if f.endswith(".zkit"):
                 d = open(os.path.join(at, f), "rb").read()
                 words |= set(array.array("I", d[:len(d) // 4 * 4]))
+                read()
     return words
 
 
