@@ -14,13 +14,15 @@ index b7f1eb7..c01d2f8 100644
      pub virt: Option<u64>,
  }
  
-@@ -247,7 +248,8 @@ fn plan(exe: &Exe, a: &Archive, changes: Vec<Change>) -> Result<(Vec<u8>, Vec<It
+@@ -247,7 +248,10 @@ fn plan(exe: &Exe, a: &Archive, changes: Vec<Change>) -> Result<(Vec<u8>, Vec<It
              Some(f) => *f,
          };
          let mut raw: RawValues = vec![(COL_NAME, c.name.to_le_bytes().to_vec())];
 -        if let (true, Some(h32)) = (has(COL_HASH32), c.hash32) {
-+        // the game's archives give a nested archive no joaat
-+        if let (true, Some(h32)) = (has(COL_HASH32), c.hash32.filter(|_| c.ty != Some(0))) {
++        // the game's archives give a nested archive no joaat where their nested archives have none (packs.rpf);
++        // an archive whose entries all carry one (common.rpf) gives one to an added nested archive too
++        let nested_without_joaat = a.entries.iter().any(|e| e.ty == Some(0) && e.hash32.is_none());
++        if let (true, Some(h32)) = (has(COL_HASH32), c.hash32.filter(|_| c.ty != Some(0) || !nested_without_joaat)) {
              raw.push((COL_HASH32, h32.to_le_bytes().to_vec()));
          }
          // a location record of the archive's own kind; its fields are filled in at layout
