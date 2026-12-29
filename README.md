@@ -24,17 +24,18 @@
 >
 > The files keep their names (`VicePeds.asi` and so on), so it goes over the original and you never have both.
 
-VicePeds is two things that work together:
+VicePeds is two things that work together, and a plugin that goes with them:
 
 | Part | What it does |
 | --- | --- |
 | **The mod** | A menu in the game (**F3**). Turn into any of about 1,400 of the game's own characters, or into your custom ones, with a live preview before you pick. |
 | **The importer** | The VicePeds Continued Importer, a Windows app ([guide](docs/IMPORTER.md)). Drop in a 3D character, check how it moves, and put it into the game as a new person or in Jason's or Lucia's place. No modelling skills needed. |
+| **ViceDynamics** | The [plugin](https://github.com/Everest3111/ViceDynamics) for moving tails, ears, hair and eyes, and a clear first-person view. Part of the normal install, with its own download. You can skip it: then those parts stay stiff. |
 
 The mod works on its own if you only want the game's own characters.
 
-**Does your character have a tail, long ears or loose hair?** [ViceDynamics](https://github.com/Everest3111/ViceDynamics) is an optional plugin that makes them move in Jason's and Lucia's
-place, with moving eyes and a clear first-person view. The importer prepares your character for it by itself.
+**Tails, ears and hair** move on a character in Jason's or Lucia's place. The importer finds them and prepares them for ViceDynamics by itself. One saved as a new character
+stays stiff.
 
 > **Story mode only.** VicePeds is for offline play with your own copy of the game. It contains no game files.
 
@@ -82,6 +83,7 @@ To get the fixes for a character in Jason's or Lucia's place, **install it once 
 | Your own copy of GTA VI for Xbox Series, version **1.0.2.1** | both | Other versions won't work |
 | The game running on your PC, with a `mods` folder | both | Start the game once before adding mods |
 | [ViceHook](https://github.com/0x000NULL/vicehook/releases) 0.9.0 or newer | the mod | Loads mods like this one |
+| [ViceDynamics](https://github.com/Everest3111/ViceDynamics/releases) | moving tails, ears, hair and eyes | Recommended. Without it everything else works, but those parts don't move |
 | [Python](https://www.python.org/downloads/) 3.10 or newer, with Pillow | the importer | Builds the game files |
 | About 7 GB of free space | the importer | Only for putting a character in Jason's or Lucia's place |
 | [Blender](https://www.blender.org/download/) (free) | optional | Only for `.blend` files |
@@ -103,11 +105,14 @@ mods\
 ├── VicePeds.asi               the menu
 ├── CustomCharacters.dll       loads your characters when the game starts
 ├── vicerpf_mods.dll           lets the game open changed files
+├── ViceDynamics.asi           moving tails, ears and hair (if you want them)
 └── Custom Characters\         your .character files go here
     └── loader\
 ```
 
-6. Start the game. This shows up when you load in:
+6. Get **ViceDynamics** from [its releases](https://github.com/Everest3111/ViceDynamics/releases) (take the newest) and copy `ViceDynamics.asi` into the same folder. If an old `VicePhysics.asi`
+   is there, delete it. **You can skip this step**, but then tails, ears, hair and eyes don't move.
+7. Start the game. This shows up when you load in:
 
 <p align="center"><img src="docs/images/menu-welcome.jpg" width="520" alt="A notice in the game: VicePeds, press F3 to open the menu"></p>
 
@@ -135,7 +140,7 @@ The [guide](docs/IMPORTER.md) has the rest, also how to make a character with th
 - **Remove a custom character:** take its file out of `Custom Characters`.
 - **Remove everything:** if you put a character in Jason's or Lucia's place, first use **Install… → Back to normal Jason** (and **Lucia**) in the importer.
   Take your files out of `Custom Characters` and start the game once, so the loader can clean up. Then close the game and delete
-  `VicePeds.asi`, `VicePeds.ini`, `CustomCharacters.dll` and the `VicePeds` and `Custom Characters` folders. Leave
+  `VicePeds.asi`, `VicePeds.ini`, `CustomCharacters.dll`, `ViceDynamics.asi` and the `VicePeds` and `Custom Characters` folders. Leave
   `vicerpf_mods.dll` if another mod uses it.
 
 ## Your model in the game, start to finish
