@@ -15,7 +15,7 @@ everything and runs the tests. Nothing is copied into the game.
 | `VicePeds.asi`, `CustomCharacters.dll` | `build\Release` |
 | `vicerpf_mods.dll` | `build\modloader\Release` |
 | `CustomCharacters.exe` | `tools\characters\loader\target\release` |
-| the importer | `VicePeds Importer\VicePeds Importer.exe` |
+| the importer | `VicePeds Continued Importer\VicePeds Continued Importer.exe` |
 | the release .zip files, with `-Package` | `release` |
 
 To work on the importer alone: `npm ci`, then `npm start` in `importer/`. npm asks before it runs esbuild's and Electron's
@@ -26,7 +26,7 @@ install scripts; both are needed.
 | Folder | What |
 | --- | --- |
 | `plugin/` | the F3 menu: a [ViceHook](https://github.com/0x000NULL/vicehook) plugin in C++. [docs/MOD.md](MOD.md) |
-| `importer/` | the original's desktop app: Electron and three.js. [importer/README.md](../importer/README.md). The one to use is the [ViceDynamics Importer](https://github.com/Everest3111/ViceDynamics/blob/main/docs/IMPORTER.md), made from it |
+| `importer/` | the desktop app: Electron and three.js. [How to use it](IMPORTER.md), [importer/README.md](../importer/README.md) for how it works |
 | `tools/zdd/` | turns a fitted character into the game's model files, and installs it. [NOTES.md](../tools/zdd/NOTES.md) is the research log |
 | `tools/characters/` | makes `.character` files, and the loader that puts them in the game. [README](../tools/characters/README.md) |
 | `tools/blender/` | scripts that run inside Blender: open a `.blend`, get lost colours back |

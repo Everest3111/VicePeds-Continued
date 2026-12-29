@@ -25,5 +25,18 @@ contextBridge.exposeInMainWorld("csHost", {
   // The settings the app keeps itself (settings.cjs). Every ACTION, and none, answers with how they are now.
   settings: (action, value) => ipcRenderer.invoke("settings", { action, value }),
   onGameStep: (f) => ipcRenderer.on("game-step", (_e, step) => f(step)),
+  // The template skeletons: one to look at here, or both with their guide into a folder.
+  template: (name) => ipcRenderer.invoke("template", name),
+  saveTemplates: () => ipcRenderer.invoke("save-templates"),
+  // The ViceDynamics settings the game has (none given), or some of them changed there.
+  physics: (changes) => ipcRenderer.invoke("physics", changes),
+  // The saved characters [{ file, name, body }]; with { file, name }: that one gets the name.
+  characters: (change) => ipcRenderer.invoke("characters", change),
+  // Projects (project.js): save { name, bytes, as }, open -> { file, bytes }, and which file Save goes to.
+  projectSave: (what) => ipcRenderer.invoke("project-save", what),
+  projectOpen: () => ipcRenderer.invoke("project-open"),
+  projectFile: (file) => ipcRenderer.invoke("project-file", file),
+  // Autosaves: none given lists them; save { choices, bytes or model } keeping KEEP of them; load ID.
+  autosaves: (what) => ipcRenderer.invoke("autosaves", what),
   saveFile: (name, bytes, filterName, extension) => ipcRenderer.invoke("save-file", { name, bytes, filterName, extension }),
 });

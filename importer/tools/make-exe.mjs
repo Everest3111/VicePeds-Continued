@@ -1,4 +1,4 @@
-// Puts the importer in a folder of its own with VicePeds Importer.exe: node tools/make-exe.mjs (npm run exe).
+// Puts the importer in a folder of its own with VicePeds Continued Importer.exe: node tools/make-exe.mjs (npm run exe).
 // It is the Electron from node_modules with the logo on it, and under resources/app the same folders as here, as far as
 // the importer needs them. The folder can be copied anywhere. Installing into the game still needs Python with Pillow.
 import fs from "node:fs";
@@ -6,7 +6,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-const NAME = "VicePeds Importer";
+const NAME = "VicePeds Continued Importer";
 const importer = path.join(path.dirname(fileURLToPath(import.meta.url)), ".."), root = path.join(importer, "..");
 const out = path.resolve(process.argv[2] || path.join(root, NAME)), app = path.join(out, "resources", "app");
 const electron = path.join(importer, "node_modules", "electron", "dist");
@@ -25,9 +25,9 @@ const copy = (rel, filter) => {
 };
 fs.mkdirSync(app, { recursive: true });
 fs.writeFileSync(path.join(app, "made-by-make-exe.txt"), "Made by importer/tools/make-exe.mjs. Making it again replaces this folder.\n");
-// The same name as in importer/package.json: the settings and remembered models are kept under it, so both share them.
-fs.writeFileSync(path.join(app, "package.json"), JSON.stringify({ name: "characterswap-importer", version, main: "importer/electron/main.cjs" }, null, 2));
-for (const rel of ["electron", "art", "data", "index.html"]) copy(`importer/${rel}`);
+// The name the importer had before it came here: its settings, autosaves and remembered models are kept under it.
+fs.writeFileSync(path.join(app, "package.json"), JSON.stringify({ name: "vicephysics-importer", version, main: "importer/electron/main.cjs" }, null, 2));
+for (const rel of ["electron", "art", "data", "template", "index.html"]) copy(`importer/${rel}`);
 copy("importer/dist/app.js");
 for (const rel of ["tools/zdd", "tools/characters", "tools/blender"])
   copy(rel, (f) => fs.statSync(f).isDirectory() ? !/__pycache__|[\\/]loader$/.test(f) : /\.py$/.test(f) && !/[\\/](test_|size_test|setup\.py)/.test(f));

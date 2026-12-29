@@ -4,7 +4,7 @@ import { GLTFExporter } from "three/addons/exporters/GLTFExporter.js";
 
 // GLTFExporter turns pictures that count from the bottom the right way up, but not ones held as plain pixels (.tga and
 // .tiff files): they would come out upside down. Lends those a canvas; returns what takes it back.
-function uprightPixels(root) {
+export function uprightPixels(root) {
   const lent = new Map();
   root.traverse((o) => {
     for (const m of [].concat(o.material || []))

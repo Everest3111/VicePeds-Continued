@@ -17,6 +17,30 @@ const baseName = (url) => {
   }
 };
 
+// three.js reads a bone that two meshes share (body and clothes) as two, one in the other. Counted along a finger, every second
+// joint is then the one before it again, and the fingers land centimetres off. Puts each pair back together.
+export function oneOfEach(root) {
+  root.updateMatrixWorld(true);
+  const twins = new Map(), here = new THREE.Vector3(), there = new THREE.Vector3();
+  root.traverse((o) => {
+    const p = o.parent;
+    if (!o.isBone || !p?.isBone || o.ID === undefined || o.ID !== p.ID) return;
+    if (here.setFromMatrixPosition(o.matrixWorld).distanceTo(there.setFromMatrixPosition(p.matrixWorld)) > 1e-4 * Math.max(1, there.length())) return;
+    if (Math.abs(o.quaternion.w) < 1 - 1e-6) return;
+    twins.set(o, twins.get(p) || p);
+  });
+  if (!twins.size) return 0;
+  root.traverse((o) => {
+    if (o.isSkinnedMesh) o.skeleton.bones = o.skeleton.bones.map((b) => twins.get(b) || b);
+  });
+  for (const [inner, bone] of twins) {
+    for (const child of [...inner.children]) if (!twins.has(child)) bone.add(child);
+    inner.removeFromParent();
+  }
+  root.updateMatrixWorld(true);
+  return twins.size;
+}
+
 // files: File[] dropped or opened together. The first model file is the model; the rest are its textures
 // and buffers. In the desktop app the files beside the model on disk are found too.
 export async function loadFiles(files, host) {
@@ -73,6 +97,7 @@ export async function loadFiles(files, host) {
       ({ root, animations, notes, finish } = await readOther(ext, buffer, { name: main.name, files: beside, manager, missing }));
     } else if (ext === "fbx") {
       root = new FBXLoader(manager).parse(buffer, "");
+      oneOfEach(root);
       animations = root.animations || [];
     } else {
       const data = ext === "gltf" ? new TextDecoder().decode(buffer) : buffer;
@@ -217,6 +242,8 @@ export function checkSource(src, target) {
   const mb = (src.size / 1048576).toFixed(1);
   out.push({ level: "info", text: `${src.format}, ${mb} MB, ${s.meshes} mesh${s.meshes === 1 ? "" : "es"}, ${s.materials} material${s.materials === 1 ? "" : "s"}` });
   if (!s.meshes) out.push({ level: "error", text: "There's no mesh in this file" });
+  const doll = src.meshes.filter((m) => /delete_?me/i.test(m.name) || /delete_?me/i.test(m.parent?.name || ""));
+  if (doll.length && doll.length < src.meshes.length) out.push({ level: "warn", text: "The template's doll is still in this file: delete both DELETE_ME objects and export again, or it goes into the game too" });
   if (!src.bones.length) out.push({ level: "warn", text: "No skeleton yet: press Rig model to give it one" });
   else if (src.rigged) out.push({ level: "ok", text: `Rigged here: ${src.bones.length} bones. The hands have no finger bones` });
   else if (!s.skinned) out.push({ level: "warn", text: `${src.bones.length} bones but no skin weights: meshes will move stiffly with their bone` });

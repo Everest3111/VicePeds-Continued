@@ -95,7 +95,11 @@ export function toThree(clip, fitted, target, stay) {
       for (let i = 1; i < hipsTrack.values.length; i += 3) hipsTrack.values[i] += down;
     }
   }
-  return { people, clip: new THREE.AnimationClip(clip.name, clip.duration || -1, out) };
+  // How fast the animation takes the body along, in metres a second.
+  let way = 0;
+  if (where) for (let i = 3; i < where.values.length; i += 3) way += Math.hypot(where.values[i] - where.values[i - 3], where.values[i + 2] - where.values[i - 1]);
+  const pace = clip.duration > 0.05 ? Math.min(9, way / clip.duration) : 0;
+  return { people, pace, clip: new THREE.AnimationClip(clip.name, clip.duration || -1, out) };
 }
 
 // How far up the first pose of these tracks has to go for its lowest joint to be where the toes are at rest.
@@ -116,6 +120,24 @@ function lowest(fitted, tracks) {
   };
   const posed = pose(true);
   return pose(false) - posed;
+}
+
+// How Jason and Lucia stand, walk, run and sprint, from the player's own copy of the game. KIND: stand, walk, run or sprint.
+// Null when there is no game here, or not these animations.
+const read = new Map();
+export async function leadMotion(host, target, kind) {
+  if (!host?.animations) return null;
+  const who = target.kind === "female" ? "female_character@lucia" : "male_character@jason", what = kind === "stand" ? "idle" : kind;
+  const key = `${who} ${kind}`;
+  if (!read.has(key)) {
+    const all = await host.animations();
+    const path = (all.paths || []).find((p) => p.endsWith(`mega_${who}@normal@standing@${kind === "stand" ? "idle" : `pa@${kind}@neutral`}`));
+    const file = path && (await host.animation(path));
+    const clips = file?.bytes ? readClips(new Uint8Array(file.bytes)).clips.filter((c) => !c.missing) : [];
+    const named = (stance) => clips.find((c) => c.name.endsWith(`@${what}@${stance}/${kind === "stand" ? "idle" : "move"}`));
+    read.set(key, named("stance_neutral") || named("stance_left") || null);
+  }
+  return read.get(key);
 }
 
 // The panel: search, the dictionaries found, their clips, and the controls of the one playing.
@@ -225,13 +247,13 @@ export function animationPanel(app) {
   function start(path, clip) {
     if (!app.fitted()) return;
     try {
-      const { people, clip: made } = toThree(clip, app.fitted(), app.target(), stays());
+      const { people, pace, clip: made } = toThree(clip, app.fitted(), app.target(), stays());
       if (!people) {
         app.stop();
         return app.status(clip.missing ? "This clip's movement is kept in another file." : "This clip moves something other than a person's body.", true);
       }
       chosen = { path, clip };
-      app.play(made);
+      app.play(made, undefined, pace);
       app.status(`Playing ${clip.name} (${clip.duration.toFixed(1)} s).`);
     } catch (e) {
       chosen = null;

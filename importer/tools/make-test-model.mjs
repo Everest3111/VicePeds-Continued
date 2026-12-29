@@ -187,3 +187,16 @@ const zUp = (p) => p.set(p.x, -p.z, p.y);
 build("blocky_mixamo.glb", (n) => `mixamorig:${n}`, same);
 build("blocky_zup.glb", (n) => `mixamorig:${n}`, zUp);
 build("blocky_unreal.glb", UNREAL, same);
+// The same person with a tail (with a side fin), ears and hair, for test-moving.mjs. Tail 90 cm, single-bone hair.
+const more = (name, parent, p) => { byName.set(name, joints.length); add(name, parent, p); };
+[[0, 98, -9], [0, 90, -28], [0, 76, -45], [0, 64, -65], [0, 62, -88]].forEach((p, i) => more(`Tail${i + 1}`, i ? `Tail${i}` : "Hips", p));
+more("Tail_End", "Tail5", [0, 66, -100]);
+more("TailFin", "Tail3", [12, 80, -47]);
+for (const [S, x] of [["Left", 1], ["Right", -1]]) { more(`${S}Ear`, "Head", [6 * x, 176, 0]); more(`${S}EarTip`, `${S}Ear`, [9 * x, 192, -2]); more(`${S}EarTip_End`, `${S}EarTip`, [10 * x, 202, -4]); }
+more("Hair", "Head", [0, 172, -10]);
+more("Hair_End", "Hair", [0, 158, -24]);
+for (let i = 1; i < 5; i++) segs.push([`Tail${i}`, `Tail${i + 1}`, 9, 9]);
+segs.push(["Tail5", "Tail_End", 7, 7], ["Tail3", "TailFin", 4, 4], ["Hair", "Hair_End", 12, 5]);
+for (const S of ["Left", "Right"]) segs.push([`${S}Ear`, `${S}EarTip`, 6, 3], [`${S}EarTip`, `${S}EarTip_End`, 4, 2]);
+build("blocky_furry.glb", (n) => `mixamorig:${n}`, same);
+build("blocky_furry_zup.glb", (n) => n, zUp);

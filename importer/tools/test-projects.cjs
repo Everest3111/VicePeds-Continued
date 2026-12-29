@@ -1,0 +1,13 @@
+// Checks autosaves on disk: node tools/test-projects.cjs
+const fs = require("fs"), os = require("os"), path = require("path"), crypto = require("crypto");
+const { save, load, list } = require("../electron/projects.cjs");
+let bad = 0; const check = (ok, what) => (ok ? console.log("PASS", what) : (bad++, console.log("FAIL", what))), fails = (f) => { try { f(); return false; } catch { return true; } };
+const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "auto-")), "autosaves"), at = (m) => new Date(2026, 11, 27, 1, m, 0), glbs = () => fs.readdirSync(dir).filter((f) => f.endsWith(".glb")).length;
+const A = crypto.randomBytes(9000), B = crypto.randomBytes(7000); check(list(dir).length === 0, "no folder yet: none");
+const first = save(dir, { choices: { name: "Fox", n: 0 }, bytes: A }, 10, at(0));
+for (let i = 1; i < 14; i++) save(dir, { choices: { name: "Fox", n: i }, model: first.model }, 10, at(i));
+check(list(dir).length === 10 && glbs() === 1, "14 saves of one model: 10 kept, the model on disk once"); check(list(dir)[0].time === at(13).getTime() && load(dir, list(dir)[0].id).choices.n === 13 && load(dir, list(dir)[9].id).choices.n === 4, "   the newest ones, newest first"); check(load(dir, list(dir)[0].id).model.equals(A), "   the model comes back byte for byte");
+save(dir, { choices: { name: "Wolf" }, bytes: B }, 3, at(20)); check(list(dir).length === 3 && glbs() === 2, "keep 3: two of the first and the new one"); save(dir, { choices: { name: "Wolf" }, model: list(dir)[0].model }, 1, at(21)); check(list(dir).length === 1 && glbs() === 1 && list(dir)[0].name === "Wolf", "keep 1: the model nobody needs is gone too");
+check(save(dir, { choices: {}, model: "0".repeat(40) }, 5).need === true && save(dir, { choices: {}, model: "..\\x" }, 5).need === true, "a model that isn't there: asked for"); save(dir, { choices: { name: "Wolf" }, bytes: B }, 5, at(21)); check(list(dir).length === 2, "two in the same moment both stay"); check(load(dir, list(dir)[0].id).choices.last === undefined && (save(dir, { choices: { name: "Wolf", last: 1 }, model: list(dir)[0].model }, 2, at(21)), load(dir, list(dir)[0].id).choices.last === 1), "   the later one is first in the list");
+check(fails(() => load(dir, "..\\..\\x.json")) && fails(() => load(dir, "20200101-000000000.json")), "only autosaves can be opened"); const g = path.join(dir, `${list(dir)[0].model}.glb`); fs.appendFileSync(g, "x"); check(fails(() => load(dir, list(dir)[0].id)), "a damaged model is refused"); fs.writeFileSync(path.join(dir, "20261227-020000000.json"), "{"); check(list(dir).length === 2, "a damaged list entry is left out");
+fs.rmSync(path.dirname(dir), { recursive: true }); console.log(bad ? `${bad} FAILED` : "ALL PASSED"); process.exit(bad ? 1 : 0);

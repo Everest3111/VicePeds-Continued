@@ -116,7 +116,7 @@ def from_glb(glb):
     say(step="textures", text="Combining the textures")
     tool([os.path.join(ROOT, "tools", "zdd", "atlas.py"), os.path.abspath(glb), atlas])
     say(step="model", text="Building the game's model files")
-    tool([os.path.join(ROOT, "tools", "zdd", "build.py"), "--textures", atlas, "--target", KINDS[kind]["target"], "--into", "jeans", "--game", GAME,
+    tool([os.path.join(ROOT, "tools", "zdd", "build.py"), "--textures", atlas, "--target", KINDS[kind]["target"], "--into", "jeans", "--no-all-pants", "--game", GAME,  # nobody is replaced: the list of clothes stays out of it
           "--mod", mod, "--vicerpf", install.VICERPF, "--own-skeleton", "--body"], isolated=True)
     images = [os.path.join(at(mod, install.STORE), f"{k:016x}.png") for k in (COLOUR, NORMAL)]
     return mod, images, info.get("height"), kind

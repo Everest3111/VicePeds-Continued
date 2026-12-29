@@ -127,7 +127,7 @@ function handle(ipcMain, findBlender) {
       } else if (action === "chooseGame" || action === "chooseVodka") {
         const game = action === "chooseGame", now = game ? gameFolder() : vodkaFolder();
         const { canceled, filePaths } = await dialog.showOpenDialog(windowOf(e), {
-          title: game ? "Where is the game? Choose the folder with game_scarlett_master.exe" : "Where is VODKA? Choose the folder that has mods in it",
+          title: game ? "Where is the game? Choose the folder with game_scarlett_master.exe" : "Which folder has your mods? Choose the folder that has mods in it",
           buttonLabel: "Use this folder", properties: ["openDirectory"], defaultPath: isFolder(now) ? now : undefined,
         });
         if (canceled || !filePaths.length) return answer();
@@ -172,4 +172,4 @@ function keepWindow(win) {
   });
 }
 
-module.exports = { useWork, get, set, gameFolder, forTools, folder, usual, isFolder, isFile, handle, windowSize, keepWindow };
+module.exports = { useWork, get, set, gameFolder, vodkaFolder, forTools, folder, usual, isFolder, isFile, handle, windowSize, keepWindow };

@@ -7,7 +7,7 @@ What goes in (all in packs.rpf/packs/base/models/metapeds_player.rpf):
     detail gets the whole character, so it is the character at every distance. --into picks it:
       head   the head (and its four face-data files, .zfid, sized for the new vertex count). In game the
              face engine draws Jason's own face over it (tools/zdd/NOTES.md), so it doesn't show;
-      eyes   the eyes: one mesh, always worn, drawn from the mod's file, but with the eyes'
+      eyes   the eyes: one mesh, always worn, drawn from the mod's file (seen in game), but with the eyes'
              shader and textures;
       jeans  Jason's own work trousers (pantswork_mr1_000), which no other character wears, written from his
              jeans' files (pantsjeans_mr1_002, 130 others wear those): a cloth shader; shows only while he wears them;
@@ -116,7 +116,7 @@ MOST_BONES = 210  # in any of the game's own character parts
 
 
 def fewer_bones(ch, skeleton, most=MOST_BONES):
-    """Bone -> the bone that takes its weights, for a character that uses more than MOST bones (one exported from the
+    """bone -> the bone that takes its weights, for a character that uses more than MOST bones (one exported from the
     game: face and cloth helpers). The bone that moves the least of it goes into the one it hangs from, until it fits."""
     with open(skeleton, encoding="utf-8") as f:
         bones = json.load(f)["bones"]
@@ -221,8 +221,8 @@ def main():
     ap.add_argument("--only", help="only meshes whose node name holds this text")
     ap.add_argument("--skip", default="eyelash,teeth,tongue", help="leave out meshes whose node name holds one of these, "
                     "comma separated (default: %(default)s)")
-    ap.add_argument("--triangles", type=int, nargs=3, metavar=("HI", "BASE", "LO"), default=None,
-                    help="the most triangles close up, at middle distance and far away (default: 40000 20000 6000, for Lucia 44000 22000 6000); "
+    ap.add_argument("--triangles", type=int, nargs=3, metavar=("HI", "BASE", "LO"), default=None,  # see DETAIL
+                    help="the most triangles close up, at middle distance and far away (default: 24000 14000 5000); "
                     "a lighter model is left as it is")
     ap.add_argument("--all-pants", action=argparse.BooleanOptionalAction, default=None,
                     help="with --into jeans (the default there): every men's trousers and shorts item draws the carrier jeans")
@@ -245,7 +245,7 @@ def main():
                     help="same four-block eye models as --catalogue-eye-probe, with the original catalogue")
     a = ap.parse_args()
     if a.textures:
-        if a.glb or a.into != "jeans" or a.all_pants is False:
+        if a.glb or a.into != "jeans":
             ap.error("--textures needs --into jeans and takes the model from its folder")
         a.glb = os.path.join(a.textures, "atlas.glb")
     probes = sum((bool(a.eye_probe), a.streamed_eye_probe, a.paired_eye_probe, bool(a.combined_eye_probe), a.catalogue_eye_probe, a.catalogue_control))
@@ -314,11 +314,14 @@ def main():
                         move_weights(part, lent)
                     move_weights(part, into)
         head = writer.to_game(writer.mat_point((own if a.own_skeleton else rest)["SKEL_Head"], (0.0, 0.0, 0.0)))
-        # the game takes up to 65,025 triangles and 32,766 points
+        # Jason has his rounder mane and tail (nova2/smooth.py); the game takes up to 65,025 triangles and 32,766 points
         for level, most in zip(levels, a.triangles or (44000 if a.target == "lucia" else 40000, 22000 if a.target == "lucia" else 20000, 6000)):
             levels[level] = reduce.fit(body, hair, most, writer.Character, head)
             if levels[level] is ch:  # never the source itself: the other levels are made from it
                 levels[level] = reduce.weld(ch, writer.Character)
+        import twosided
+        for level in levels:
+            print(f"  {level or 'base'}: insides of clothes, {twosided.twosided(levels[level], his=a.target == 'jason'):,} triangles")
     if a.into == "head":  # its face data files are made for one vertex count
         ch = levels["+hi"]
         levels = dict.fromkeys(levels, ch)
@@ -428,6 +431,21 @@ def main():
             put(name, "zdd", virtual, physical)
             hidden += 1
         print(f"hidden pieces: {hidden}; left as they are: {skipped}")
+    lamp_moved = False
+    if a.target == "lucia" and a.into == "jeans" and a.glb:  # the story's ankle tracker, on this character's shin
+        import anklet
+
+        def put_tracker(name, virtual, physical):
+            out = os.path.join(a.mod, *anklet.FOLDER.split("/"))
+            os.makedirs(out, exist_ok=True)
+            open(os.path.join(out, f"{name}.zdd"), "wb").write(writer.sized(virtual, physical))
+        try:
+            print(anklet.write(v, put_tracker, levels["+hi"], own if a.own_skeleton else rest, rest, a.glb))
+            if a.own_skeleton and (goal := anklet.lamp(fragment_data, fragment_virt, own)):
+                print(f"  its red light goes with it, to {', '.join(f'{x:.3f}' for x in goal)}")
+                lamp_moved = True
+        except (ValueError, KeyError, StopIteration, struct.error) as err:  # a small thing: never a reason to stop
+            print(f"  the ankle tracker stays as it is ({type(err).__name__}: {err})")
     if a.all_pants:
         if a.into != "jeans":
             raise SystemExit("--all-pants needs --into jeans")
@@ -499,7 +517,7 @@ def main():
             text, selves = story.self_named(text, a.target, shared, wardrobe.piece_names(a.kits))
             print(f"  {len(selves)} things of the shops that name a piece themselves draw nothing: {selves}")
         if a.textures and own_out:  # her own file keeps a copy of 47 of these items, each with its own colours, and the
-            # list's 0 didn't reach it: 0 there too
+            # list's 0 didn't reach it (seen in game: flat grey areas on the lead only, a spawned copy is clean): 0 there too
             data, n = bytearray(open(own_out, "rb").read()), 0
             for kid, _ in changed:
                 line, parent = before[0][kid]
@@ -538,6 +556,9 @@ def main():
             if a.target in story.NET:  # what draws the character in the shower
                 data, net_dyed, net_found = story.net_own(data, own_xml, a.target)
                 print(f"  {net_dyed} of {net_found} copies of what draws her without trousers were coloured in {dress['own']}")
+            if lamp_moved:  # the ankle tracker's light on the bone anklet.lamp() placed
+                text, data, lamps, own_lamps = story.lamp(text, data)
+                print(f"  the ankle tracker's light hangs on the bone it got: {lamps} entries of the list, {own_lamps} of {dress['own']}")
             text, data, prints, own_prints = story.no_print(text, data, mine, a.target)  # no print of the garment on the character
             print(f"  prints taken from {prints} items that draw the character and {own_prints} of {dress['own']}")
             text, data = story.out_of_under(text, data, a.target)  # no print of the leggings she wears undressed

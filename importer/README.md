@@ -1,11 +1,10 @@
-# VicePeds Importer
+# VicePeds Continued Importer
 
-> This is the source of the original importer, kept for building and for its tests. To put a character into the game, use the
-> [ViceDynamics Importer](https://github.com/Everest3111/ViceDynamics/blob/main/docs/IMPORTER.md), which is made from it.
+> How to use it: [docs/IMPORTER.md](../docs/IMPORTER.md). This page is about how it works, and most of it is from the original VicePeds Importer.
 
 Step 2 of VicePeds. A desktop app: drop in a character (OBJ, FBX, glTF and more, see Formats) and it fits the character
 onto GTA VI's skeleton, so the game's animations can drive it, and **puts it into the game in Jason's place**, with its
-own textures. Lucia can't be replaced yet.
+own textures, or in Lucia's.
 
 ## Run
 
@@ -22,7 +21,7 @@ npm start
 
 ## As a program
 
-`npm run exe` makes the folder `VicePeds Importer` beside this one, with **VicePeds Importer.exe** in it
+`npm run exe` makes the folder `VicePeds Continued Importer` beside this one, with **VicePeds Continued Importer.exe** in it
 (`tools/make-exe.mjs`; `tools/exe_icon.py` puts the icon on). It carries Electron and the tools it needs, so the whole folder can be
 moved; the .exe alone can't. Installing still needs Python 3.10 or newer with Pillow. Run it again after changing the importer.
 It shares its settings and remembered models with `npm start`, and goes on with the record in `work/installer` (the project writes

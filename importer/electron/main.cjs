@@ -1,4 +1,4 @@
-// VicePeds Importer: the Electron shell. The app itself is the web page (index.html + dist/app.js);
+// VicePeds Continued Importer (built on the VicePeds Importer, MIT): the Electron shell. The app itself is the web page (index.html + dist/app.js);
 // this file opens its window, serves a model's textures from the model's own folder, and saves exports.
 const { app, BrowserWindow, ipcMain, dialog, protocol, net } = require("electron");
 const path = require("node:path");
@@ -7,6 +7,8 @@ const os = require("node:os");
 const { spawn, spawnSync } = require("node:child_process");
 const { pathToFileURL } = require("node:url");
 const settings = require("./settings.cjs");
+const characters = require("./characters.cjs");
+const projects = require("./projects.cjs");
 
 // csfile://f/<encoded absolute path> serves files from folders the user opened a model from, so a model's
 // textures load even when they sit next to it rather than inside it.
@@ -42,13 +44,13 @@ function listResources(modelPath) {
 // ---------- putting the character into the game ----------
 // tools/zdd/install.py does the work and prints a JSON object per line; this starts it and passes the lines on.
 const INSTALL = path.join(__dirname, "..", "..", "tools", "zdd", "install.py");
-// The same for a new character: makes a .character file in VODKA's mods\\Custom Characters.
+// The same for a new character: makes a .character file in the game's mods\\Custom Characters.
 const MAKE = path.join(__dirname, "..", "..", "tools", "characters", "make.py");
 let python = null; // the command that runs a Python with Pillow
 let busy = false; // an install, restore or swap is running: the window stays open until it's done
 
 // The Microsoft Store's Python is skipped: Windows keeps what it writes under AppData in a private copy of its own, so
-// the archive tool (and the game) never see the files it makes there, VODKA's mods folder included (GitHub issue 3).
+// the archive tool (and the game) never see the files it makes there, the mods folder included (GitHub issue 3).
 const STORE_PYTHON = "import sys; sys.exit(3 if 'WindowsApps' in sys.prefix + sys.executable else 0)";
 function findPython() {
   if (python) return python;
@@ -67,7 +69,7 @@ function findPython() {
   if (found) throw new Error(`Python needs its picture library, Pillow. In a terminal, run: ${found.join(" ")} -m pip install pillow`);
   throw new Error(
     store
-      ? "Your Python is the Microsoft Store version, which Windows doesn't let write to VODKA's folder. Install Python from python.org (tick Add python.exe to PATH), run: py -3 -m pip install pillow, then open the importer again."
+      ? "Your Python is the Microsoft Store version, which Windows doesn't let write to the mods folder. Install Python from python.org (tick Add python.exe to PATH), run: py -3 -m pip install pillow, then open the importer again."
       : "Installing needs Python 3.10 or newer, from python.org. Export works without it.",
   );
 }
@@ -82,13 +84,23 @@ function leaveNote() {
     const dir = path.join(settings.usual(), "loader");
     if (!settings.isFolder(path.dirname(dir))) return;
     fs.mkdirSync(dir, { recursive: true });
+    // Another importer's note stays as long as its tools are there: opening this one to look must not change what the game's menu runs.
+    const other = path.join(dir, "importer.json");
+    if (settings.isFile(other)) {
+      try {
+        const theirs = JSON.parse(fs.readFileSync(other, "utf8")).places;
+        if (path.resolve(theirs) !== path.resolve(PLACES) && settings.isFile(theirs)) return;
+      } catch {
+        // damaged: written anew
+      }
+    }
     const note = JSON.stringify({ python: cmd, places: PLACES, env }, null, 1);
     const file = path.join(dir, "importer.json");
     if (settings.isFile(file) && fs.readFileSync(file, "utf8") === note) return;
     fs.writeFileSync(file + ".new", note);
     fs.renameSync(file + ".new", file);
   } catch {
-    // no Python with Pillow, or no VODKA: the menu says the importer is needed
+    // no Python with Pillow, or no mods folder: the menu says the importer is needed
   }
 }
 
@@ -126,7 +138,83 @@ function runInstall(args, onStep, script = INSTALL) {
   });
 }
 
-async function game(sender, { action, name, bytes, own, body, replace, slot }) {
+// Where the tail, ears and hair are, for the ViceDynamics plugin: mods\\ViceDynamics\\jason.txt and lucia.txt. PHYSICS is the
+// text for the character just put in SLOT's place. A copy is kept under each character's name, so that taking one out or
+// bringing one back leaves the plugin with the text of who is there now, and with none for the game's own Jason or Lucia.
+// A text somebody wrote by hand is left alone, or kept as .bak when a character takes its place.
+function savePhysics(slots, slot, physics) {
+  const folder = path.join(settings.vodkaFolder(), "mods", "ViceDynamics"), kept = path.join(folder, "characters");
+  // up to 0.15.0-rc6 the folder was called VicePhysics: it goes along with the new name, once
+  const before = path.join(settings.vodkaFolder(), "mods", "VicePhysics");
+  if (!fs.existsSync(folder) && fs.existsSync(before)) fs.renameSync(before, folder);
+  const copyOf = (t, name) => path.join(kept, `${t} ${name.replace(/[^\p{L}\p{N} ()_-]/gu, "_")}.txt`);
+  const good = typeof physics === "string" && physics && physics.length <= 8192;
+  if (slot && slots[slot]) {
+    if (good) fs.mkdirSync(kept, { recursive: true }), fs.writeFileSync(copyOf(slot, slots[slot]), physics);
+    else fs.rmSync(copyOf(slot, slots[slot]), { force: true });
+  }
+  for (const t of ["jason", "lucia"]) {
+    const file = path.join(folder, `${t}.txt`), copy = slots[t] && copyOf(t, slots[t]);
+    const now = settings.isFile(file) ? fs.readFileSync(file, "utf8") : null, next = copy && settings.isFile(copy) ? fs.readFileSync(copy, "utf8") : null;
+    if (now === next) continue;
+    const ours = now !== null && now.includes("Written by the importer");
+    if (next === null && !ours && t !== slot) continue;
+    if (now !== null && !ours) fs.renameSync(file, `${file}.bak`);
+    else if (now !== null) fs.rmSync(file);
+    if (next !== null) fs.writeFileSync(file, next);
+  }
+}
+
+function gameRuns() {
+  const running = spawnSync("tasklist", ["/fo", "csv", "/nh"], { windowsHide: true, encoding: "utf8", timeout: 15000 });
+  if (running.status !== 0) throw new Error("Windows didn't say whether the game is running, so nothing was saved.");
+  return /^"(vodka|larp)[^"]*\.exe"/im.test(running.stdout);
+}
+
+// The saved characters, or one of them under another name.
+function savedCharacters(change) {
+  if (!change) return { characters: characters.list(settings.folder()) };
+  if (busy) throw new Error("Something is still being installed. Rename it when that's done.");
+  if (gameRuns()) throw new Error("Close the game first, then rename.");
+  return { characters: characters.rename(settings.folder(), String(change.file), change.name, path.join(process.env.CHARACTERSWAP_WORK, "places.json")) };
+}
+
+// The settings of the game's ViceDynamics menu. Kerosene keeps them as "page/label=number" and writes them anew whenever one is
+// changed in the game, so with the game running a change here would be lost.
+function physicsSettings(changes) {
+  const addon = path.join(settings.vodkaFolder(), "mods", "Kerosene", "addons", "local.vicephysics"), file = path.join(addon, "values.ini");
+  // the first page's old name, as the plugin changes it too: a row that has the new name already wins
+  const read = settings.isFile(file) ? fs.readFileSync(file, "utf8") : "", has = new Set(read.split(/\r?\n/).map((line) => line.slice(0, line.indexOf("="))));
+  const text = read.split(/(?<=\n)/).filter((line) => !(/^VicePhysics\/[^=]*=/.test(line) && has.has(line.slice(0, line.indexOf("=")).replace("VicePhysics/", "ViceDynamics/"))))
+    .map((line) => line.replace(/^VicePhysics\/(?=[^=]*=)/, "ViceDynamics/")).join("");
+  const values = {};
+  for (const line of text.split(/\r?\n/)) {
+    const m = /^([^#=][^=]*)=(-?\d+(?:\.\d+)?)\s*$/.exec(line);
+    if (m) values[m[1]] = Number(m[2]);
+  }
+  if (!changes) return { values };
+  const given = Object.entries(changes).filter(([k, v]) => /^(Jason's|Lucia's) (Tail|Ears and Mane|Ears and Hair)\/[A-Za-z ]{1,40}$|^ViceDynamics\/Floaty Motion$/.test(k) && Number.isInteger(v) && v >= 0 && v <= 300);
+  if (!given.length) return { values };
+  if (!settings.isFile(path.join(settings.vodkaFolder(), "mods", "Kerosene.asi"))) throw new Error("Kerosene isn't in the mods folder, so there is no menu to save these for.");
+  if (gameRuns()) throw new Error("Close the game first: it would write its own settings over these.");
+  const end = /\r\n/.test(text) ? "\r\n" : "\n", left = new Map(given);
+  const lines = (text || `# Kerosene: values this addon asked to keep (page/label = value)${end}`).split(/\r?\n/).map((line) => {
+    const k = line.slice(0, line.indexOf("="));
+    if (!left.has(k)) return line;
+    const v = left.get(k);
+    left.delete(k);
+    return `${k}=${v}`;
+  });
+  while (lines.length && !lines[lines.length - 1]) lines.pop();
+  for (const [k, v] of left) lines.push(`${k}=${v}`);
+  fs.mkdirSync(addon, { recursive: true });
+  if (text) fs.copyFileSync(file, `${file}.before-importer`);
+  fs.writeFileSync(`${file}.new`, lines.join(end) + end);
+  fs.renameSync(`${file}.new`, file);
+  return { values: { ...values, ...Object.fromEntries(given) } };
+}
+
+async function game(sender, { action, name, bytes, own, body, replace, slot, physics }) {
   if (!["status", "install", "normal", "swap", "character"].includes(action)) return { error: "Unknown action" };
   if (action === "status") return runInstall(["status"], () => {});
   if (busy) return { error: "Another install is still running." };
@@ -151,7 +239,9 @@ async function game(sender, { action, name, bytes, own, body, replace, slot }) {
         if (own === true) args.push("--own-skeleton", ...(body === true ? ["--body"] : []));
       }
     }
-    return await runInstall(args, (step) => sender.isDestroyed() || sender.send("game-step", step), action === "character" ? MAKE : INSTALL);
+    const result = await runInstall(args, (step) => sender.isDestroyed() || sender.send("game-step", step), action === "character" ? MAKE : INSTALL);
+    if (action !== "character" && !result.error && result.status && result.status.slots) savePhysics(result.status.slots, action === "install" ? slot : null, physics);
+    return result;
   } catch (e) {
     return { error: e.message };
   } finally {
@@ -347,8 +437,10 @@ function createWindow() {
     ...settings.windowSize(),
     minWidth: 1100,
     minHeight: 700,
-    backgroundColor: "#17121f",
-    title: "VicePeds Importer",
+    backgroundColor: "#06131b",
+    title: "VicePeds Continued Importer",
+    titleBarStyle: "hidden",
+    titleBarOverlay: { color: "#0b202c", symbolColor: "#e6f7fd", height: 54 },
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
@@ -378,7 +470,7 @@ app.on("second-instance", () => {
   if (win.isMinimized()) win.restore();
   win.focus();
 });
-app.setAppUserModelId("VicePeds.Importer");
+app.setAppUserModelId("Everest3111.VicePedsContinuedImporter");
 
 app.whenReady().then(() => {
   if (!only) return;
@@ -407,6 +499,43 @@ app.whenReady().then(() => {
   );
 
   ipcMain.handle("game", (e, what) => game(e.sender, what || {}));
+
+  // Projects: the page says what, the shell where. Save goes to the file that was opened or saved last, Save as asks.
+  let projectFile = null;
+  const autosaves = () => path.join(app.getPath("userData"), "autosaves"), FILTER = [{ name: "VicePeds Continued Importer project", extensions: ["vpproject"] }];
+  ipcMain.handle("project-save", (e, { name, bytes, as }) =>
+    orError(async () => {
+      let to = as ? null : projectFile;
+      if (!to) {
+        const stem = String(name).replace(/[<>:"/\\|?*\p{C}]+/gu, " ").trim().slice(0, 80) || "Character";
+        const r = await dialog.showSaveDialog(BrowserWindow.fromWebContents(e.sender), { title: "Save the project", defaultPath: path.join(projectFile ? path.dirname(projectFile) : app.getPath("documents"), `${stem}.vpproject`), filters: FILTER });
+        if (r.canceled || !r.filePath) return {};
+        to = r.filePath;
+      }
+      projects.put(to, Buffer.from(bytes));
+      projectFile = to;
+      return { file: to };
+    }),
+  );
+  ipcMain.handle("project-open", (e) =>
+    orError(async () => {
+      const r = await dialog.showOpenDialog(BrowserWindow.fromWebContents(e.sender), { title: "Open a project", defaultPath: projectFile ? path.dirname(projectFile) : app.getPath("documents"), filters: FILTER, properties: ["openFile"] });
+      if (r.canceled || !r.filePaths[0]) return {};
+      const bytes = await fs.promises.readFile(r.filePaths[0]);
+      return { file: r.filePaths[0], bytes };
+    }),
+  );
+  // Another model, or a project that opened well: what Save goes to now.
+  ipcMain.handle("project-file", (_e, file) => void (projectFile = typeof file === "string" && /\.vpproject$/i.test(file) && settings.isFile(file) ? file : null));
+  ipcMain.handle("autosaves", (_e, { action, id, save, keep } = {}) =>
+    orError(async () => {
+      if (action === "save") return projects.save(autosaves(), { ...save, bytes: save.bytes && Buffer.from(save.bytes) }, keep);
+      if (action === "load") return projects.load(autosaves(), id);
+      return { list: projects.list(autosaves()) };
+    }),
+  );
+  ipcMain.handle("characters", (_e, change) => orError(async () => savedCharacters(change)));
+  ipcMain.handle("physics", (_e, changes) => orError(async () => physicsSettings(changes)));
 
   settings.handle(ipcMain, findBlender);
 
@@ -439,6 +568,22 @@ app.whenReady().then(() => {
     lastSaveFolder = path.dirname(filePath);
     return filePath;
   });
+
+  const TEMPLATE = path.join(__dirname, "..", "template"), TEMPLATES = ["Template_Male.fbx", "Template_Female.fbx", "HOW-TO-TEMPLATE.txt"];
+  ipcMain.handle("template", (_e, name) => {
+    if (!TEMPLATES.includes(name)) throw new Error("no such template");
+    return fs.promises.readFile(path.join(TEMPLATE, name));
+  });
+  ipcMain.handle("save-templates", (e) =>
+    orError(async () => {
+      const { canceled, filePaths } = await dialog.showOpenDialog(BrowserWindow.fromWebContents(e.sender), { title: "Where should the template skeletons go?", defaultPath: app.getPath("documents"), properties: ["openDirectory", "createDirectory"] });
+      if (canceled || !filePaths[0]) return {};
+      const there = TEMPLATES.filter((f) => fs.existsSync(path.join(filePaths[0], f)));
+      if (there.length) throw new Error(`${there.join(" and ")} ${there.length > 1 ? "are" : "is"} in that folder already. Nothing was replaced: choose another folder.`);
+      for (const f of TEMPLATES) await fs.promises.copyFile(path.join(TEMPLATE, f), path.join(filePaths[0], f), fs.constants.COPYFILE_EXCL);
+      return { folder: filePaths[0] };
+    }),
+  );
 
   createWindow();
   app.on("activate", () => BrowserWindow.getAllWindows().length === 0 && createWindow());

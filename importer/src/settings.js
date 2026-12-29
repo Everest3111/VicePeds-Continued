@@ -6,7 +6,13 @@ export const remembered = (key, on) => (localStorage.getItem(key) ?? (on ? "1" :
 const remember = (key, on) => localStorage.setItem(key, on ? "1" : "0");
 
 const VIEW = ["cs-bones", "cs-skeleton", "cs-neon", "cs-look", "cs-follow"]; // the view buttons, as they were left
-const OPTIONS = ["cs-keep-view", "cs-scenery", "cs-fast", "cs-target", "cs-height", "cs-mirror", "cs-stay"];
+const OPTIONS = ["cs-keep-view", "cs-scenery", "cs-fast", "cs-target", "cs-height", "cs-mirror", "cs-stay", "cs-auto", "cs-autokeep"];
+// Autosave: key, how it starts, least and most. Minutes in between (0: never), and how many are kept.
+export const AUTOSAVE = { every: ["cs-auto", 5, 0, 120], keep: ["cs-autokeep", 10, 1, 100] };
+export const numberOf = ([key, normal, low, high]) => {
+  const kept = localStorage.getItem(key), n = Math.round(Number(kept));
+  return kept !== null && kept !== "" && Number.isFinite(n) && n >= low && n <= high ? n : normal;
+};
 const isModel = (key) => /^cs-(map|rig):/.test(key); // a model's bone mapping, placed joints or rig
 
 if (!remembered("cs-keep-view", true)) for (const key of VIEW) localStorage.removeItem(key);
@@ -41,9 +47,19 @@ export function settingsWindow({ host, viewer, targets, status }) {
     $(id).onchange = () => (localStorage.setItem(key, $(id).value), apply());
   }
 
+  for (const [id, setting] of [["setAuto", AUTOSAVE.every], ["setAutoKeep", AUTOSAVE.keep]]) {
+    const [key, normal, low, high] = setting;
+    $(id).value = numberOf(setting);
+    $(id).onchange = () => {
+      const n = Math.max(low, Math.min(high, Math.round(Number($(id).value)))), v = $(id).value.trim() === "" || !Number.isFinite(n) ? normal : n;
+      $(id).value = v;
+      localStorage.setItem(key, v);
+    };
+  }
+
   const models = () => Object.keys(localStorage).filter(isModel);
   function renderModels() {
-    const n = new Set(models().map((k) => k.replace(/:placed$/, ""))).size;
+    const n = new Set(models().map((k) => k.replace(/:(placed|moving|tracker)$/, ""))).size;
     $("setModels").textContent = n ? `The bone mapping, placed joints and rigging of ${n === 1 ? "1 model" : `${n} models`} are remembered for the next time you open them.` : "Nothing is remembered for any model.";
     $("setForget").disabled = !n;
   }
@@ -81,12 +97,12 @@ export function settingsWindow({ host, viewer, targets, status }) {
       $(id + "Note").className = good ? "good" : "bad";
     };
     place("setGame", s.game, s.hasGame, s.hasGame ? "Found the game here." : "The game isn't here. Choose the folder with game_scarlett_master.exe.");
-    place("setVodka", s.vodka, s.hasVodka && s.hasHook, !s.hasVodka ? "VODKA isn't here. Choose the folder that has mods in it." :
+    place("setVodka", s.vodka, s.hasVodka && s.hasHook, !s.hasVodka ? "It isn't here. Choose the folder that has mods in it." :
       s.hasHook ? "Found the mods folder, with ViceHook." : "ViceHook isn't in its mods folder. The F3 menu and new characters need it.");
     $("setFolder").textContent = s.folder;
     $("setFolder").title = s.folder;
     const text = s.error || (!s.there ? (s.chosen ? "This folder isn't there. Choose another one." : "It isn't there yet. The mod makes it, and so does saving a character.") : s.forGame ? "The game loads new characters from here." :
-      "The game doesn't look in this folder. It loads characters from Custom Characters in VODKA's mods folder.");
+      "The game doesn't look in this folder. It loads characters from Custom Characters in its mods folder.");
     $("setFolderNote").textContent = text;
     $("setFolderNote").className = !s.error && s.there && s.forGame ? "good" : "bad";
     $("setFolderUsual").classList.toggle("hidden", !s.chosen);

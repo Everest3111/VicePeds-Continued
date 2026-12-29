@@ -2,7 +2,7 @@
 <h1 align="center">VicePeds Continued</h1>
 <p align="center">Play GTA VI as anyone, including characters you bring yourself.</p>
 <p align="center">
-  <a href="docs/BUILDING.md"><b>Build it</b></a> ·
+  <a href="../../releases"><b>Download</b></a> ·
   <a href="#installation">Installation</a> ·
   <a href="#your-model-in-the-game-start-to-finish">Model to game</a> ·
   <a href="#usage">Usage</a> ·
@@ -11,14 +11,16 @@
   <a href="#troubleshooting">Troubleshooting</a>
 </p>
 
-![The VicePeds Continued menu in front of a retro sunset](docs/images/menu-main.jpg)
-![Spiderman In Game](docs/images/Spiderman-In-The-World.png)
+![The menu in the game: Custom Characters, with the blue dummy in the preview](docs/images/menu-blue-dummy.jpg)
+![The blue dummy from the importer, standing on a jetty in the game](docs/images/blue-dummy-in-the-world.jpg)
+
+<p align="center"><sub>The blue dummy comes with the importer, to try it out and to build your own character on.</sub></p>
 
 > **This is a fork.** VicePeds is made by [FrosttysBots](https://github.com/FrosttysBots/VicePeds), who has no time for it any more and
 > asked for somebody to go on with it. This one starts from version 1.0.6. What is different is under [New in this fork](#new-in-this-fork).
 >
-> **No download yet.** Version 1.1.0 is here as source code only, and its fixes are still being tested in the game. Until there is a release you can
-> [build it yourself](docs/BUILDING.md), or use the [original's 1.0.6](https://github.com/FrosttysBots/VicePeds/releases/latest).
+> **1.1.0-rc1 is a pre-release.** Get it under [Releases](../../releases). Most of its fixes have been played, some still need testing. If something is wrong,
+> [open an issue](../../issues). The original's last version is [1.0.6](https://github.com/FrosttysBots/VicePeds/releases/latest).
 >
 > The files keep their names (`VicePeds.asi` and so on), so it goes over the original and you never have both.
 
@@ -27,12 +29,12 @@ VicePeds is two things that work together:
 | Part | What it does |
 | --- | --- |
 | **The mod** | A menu in the game (**F3**). Turn into any of about 1,400 of the game's own characters, or into your custom ones, with a live preview before you pick. |
-| **The importer** | The [ViceDynamics Importer](https://github.com/Everest3111/ViceDynamics/blob/main/docs/IMPORTER.md), a Windows app with its own download. Drop in a 3D character, check how it moves, and put it into the game as a new person or in Jason's or Lucia's place. No modelling skills needed. |
+| **The importer** | The VicePeds Continued Importer, a Windows app ([guide](docs/IMPORTER.md)). Drop in a 3D character, check how it moves, and put it into the game as a new person or in Jason's or Lucia's place. No modelling skills needed. |
 
 The mod works on its own if you only want the game's own characters.
 
-**Does your character have a tail, long ears or loose hair?** [ViceDynamics](https://github.com/Everest3111/ViceDynamics) makes them move in Jason's and Lucia's place, with moving eyes and a clear
-first-person view. It is a mod of its own from the same author as this fork, and you don't need it for VicePeds or the importer.
+**Does your character have a tail, long ears or loose hair?** [ViceDynamics](https://github.com/Everest3111/ViceDynamics) is an optional plugin that makes them move in Jason's and Lucia's
+place, with moving eyes and a clear first-person view. The importer prepares your character for it by itself.
 
 > **Story mode only.** VicePeds is for offline play with your own copy of the game. It contains no game files.
 
@@ -48,18 +50,22 @@ The numbers are reports on the [original's issues page](https://github.com/Frost
 | #4 | The real Jason or Lucia came back asleep, in the shower or in sportswear | The character stays in every outfit the leads have |
 | none | Clothes shops and wardrobes were locked with a character in Jason's or Lucia's place | You can use them again. What you buy doesn't show on the character |
 | none | People in the street who wear the same clothes as the leads turned into the character | They keep clothes of their own |
-| none | Shop dummies showed the character | They wear clothes again |
+| none | Shop dummies showed the character | Most wear clothes again. In the gun shop a dummy can still show the character |
+| none | Missions, random events, yard sales and loot with clothes lying about could get stuck, because those clothes were hidden with the leads' own | The clothes are there again |
+| none | With a helmet or clear glasses the police saw more of your face than in the original game | They see the same as in the original game |
+| none | Watches, a chain and flip-flops from the shops showed on the character | Hidden |
 | #7 | The importer stopped with `KeyError: 'source'` | A texture without an image gets a plain color, and the importer says which. WebP textures work |
 | #8 | After an autosave you were your own character | You are changed back to your pick by itself |
 | #12 | Low-poly characters with blurry textures | Up to 44,000 triangles in Lucia's place and 40,000 in Jason's instead of 24,000, and full 2048 x 2048 images for each of them |
 | none | Wide or heavy characters got stuck in doors, cars and on steps | Their body is never wider or heavier than the game's own |
 | new | The menu had no page in [Kerosene](https://github.com/ACDevkit/Kerosene) | If you have Kerosene, VicePeds is also under its **Addons**. You don't need it |
+| new | The importer | Finds a tail, ears and hair, brings two dummies to build on, saves projects, renames characters and moves Lucia's ankle tracker |
+| new | No way to see what the game dresses the leads in | **Settings › Clothing log** writes it to a file. Off from the start |
 | new | Characters got dirty and bloody | **Settings › Custom characters › Keep my character clean**, on from the start |
 
 Characters saved with an older version have to be opened in the importer and saved once more to get their own images.
 
-What happens in the importer (new images, more triangles, `KeyError`, clothes, shops and body size) comes with the next version of the ViceDynamics Importer.
-Its 0.15.0-rc6 has only a part of it.
+To get the fixes for a character in Jason's or Lucia's place, **install it once more** with the new importer.
 
 **Not solved:** #5 (changing back after an OStimGTA animation), #9 (Microsoft Defender removes the original's download; build it
 [from source](docs/BUILDING.md) if you want to be sure), #11 (the game refuses some characters).
@@ -84,7 +90,7 @@ Its 0.15.0-rc6 has only a part of it.
 
 1. **Close the game.**
 2. Install **ViceHook** by following [its own steps](https://github.com/0x000NULL/vicehook#install).
-3. Download **`VicePeds-Mod-….zip`** from the [latest release](../../releases/latest) and unzip it.
+3. Download **`VicePeds-Mod-….zip`** from [Releases](../../releases) and unzip it.
 4. Open the `mods` folder your game uses. It is the folder `ViceHook.dll` is in.
 5. Copy **everything inside the zip's `mods` folder** into it. If Windows says `vicerpf_mods.dll` is there already, replace it:
    VicePeds' copy does the same job for other mods too, and it also works when the `mods` folder and the game are on the same drive.
@@ -113,15 +119,15 @@ mods\
    ```
    python -m pip install pillow
    ```
-3. Download **`VicePhysics-Importer-….zip`** from [ViceDynamics](https://github.com/Everest3111/ViceDynamics/releases) and unzip it
-   anywhere (ViceDynamics was called VicePhysics before). Keep the whole folder together, because the `.exe` needs the files beside it.
-4. Open **VicePhysics Importer.exe**. Windows may say it doesn't know the app, because it isn't signed. If you trust it, choose
+3. Download **`VicePeds-Importer-….zip`** from [Releases](../../releases) and unzip it anywhere. Keep the whole folder together, because the `.exe`
+   needs the files beside it.
+4. Open **VicePeds Continued Importer.exe**. Windows may say it doesn't know the app, because it isn't signed. If you trust it, choose
    **More info**, then **Run anyway**.
 5. Click the **cog** at the top right. Under **Where things are**, both folders should say *Found*: the game's, and the one that has `mods` in it. If one doesn't, click
    **Choose…** and show it where.
 
-There is only this one importer now. It is made from the VicePeds Importer, so the old one isn't needed any more. Its [guide](https://github.com/Everest3111/ViceDynamics/blob/main/docs/IMPORTER.md) has the rest,
-also how to make a character with the two dummies that come along.
+It takes the place of the original VicePeds Importer and of the VicePhysics Importer, and keeps the second one's settings and projects. You can delete both.
+The [guide](docs/IMPORTER.md) has the rest, also how to make a character with the two dummies that come along.
 
 ### Updating and removing
 
@@ -170,7 +176,7 @@ mods\
 **2. Check the fit.** The importer matches your model's bones to the game's. When the bar at the right is full, you're good. Your
 original is on the left, the version for the game on the right.
 
-![The importer with a dummy loaded: the model as it came at the left, fitted to the game's skeleton at the right](https://github.com/Everest3111/ViceDynamics/raw/main/docs/importer.png)
+![The importer with a dummy loaded: the model as it came at the left, fitted to the game's skeleton at the right](docs/images/importer.png)
 
 **3. Watch it move.** **Test motion** bends everything once. **Game animations** plays the game's own walks, fights and dances on
 your character, read from your copy of the game.
@@ -237,7 +243,7 @@ you won't shoot or switch weapons. Turn it off in **Settings › Use the mouse**
 | --- | --- |
 | ![The color page](docs/images/menu-colors.jpg) | ![The smaller window style](docs/images/menu-window.jpg) |
 
-Every item is explained in [docs/MOD.md](docs/MOD.md), and the importer in [its guide](https://github.com/Everest3111/ViceDynamics/blob/main/docs/IMPORTER.md).
+Every item is explained in [docs/MOD.md](docs/MOD.md), and the importer in [its guide](docs/IMPORTER.md).
 
 ---
 
@@ -339,5 +345,5 @@ VicePeds' own code is under the [MIT licence](LICENSE).
 Not made by, connected to or endorsed by Rockstar Games or Take-Two Interactive. GTA VI and Grand Theft Auto are their trademarks. The
 characters you import belong to whoever made them.
 
-<sub>The menu pictures here are drawn by the mod's own menu code outside the game, so the box that shows a live character in the game
+<sub>The other menu pictures here are drawn by the mod's own menu code outside the game, so the box that shows a live character in the game
 is empty in them.</sub>

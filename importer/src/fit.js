@@ -7,6 +7,7 @@
 import * as THREE from "three";
 import { SLOTS, SLOT } from "./bonemap.js";
 import { rest } from "./skeleton.js";
+import { layParts, partWeights, settingsText } from "./moving.js";
 import { isMissing, placeJoints, splitsFor, split, toShare } from "./placing.js";
 
 const SPINE = ["SKEL_Spine_Root", "SKEL_Spine0", "SKEL_Spine1", "SKEL_Spine2", "SKEL_Spine3", "SKEL_Spine4", "SKEL_Spine5", "SKEL_Spine6"];
@@ -172,6 +173,7 @@ function copyAttribute(attr) {
 
 // src: what describeSource() returned. map: Map slotId -> source bone index. target: a game skeleton.
 // options.heightMode: "model" (keep the model's own height), "target" (the game character's), "custom" (options.height).
+// options.moving: Map part id -> source bone index, the tail, ears and hair for ViceDynamics (see moving.js); none: they are stiff.
 // options.placed: Map slotId -> where the user put that joint (see placing.js), or null for "wherever looks right".
 export function fit(src, map, target, options = {}) {
   const report = [];
@@ -261,7 +263,7 @@ export function fit(src, map, target, options = {}) {
     const R0 = rest(target);
     const gi = (name) => R0.index.get(name);
     const gp = (name) => R0.pos[gi(name)];
-    const hipsR = J("hips").applyQuaternion(qR);
+    const hipsR = J("hips"); // turned already: src.norm has qR
     src.norm.scale.setScalar(k);
     src.norm.position.set(-k * hipsR.x, target.feetY - k * minY, gp("SKEL_ROOT").z - k * hipsR.z);
     src.norm.updateMatrixWorld(true);
@@ -405,28 +407,57 @@ export function fit(src, map, target, options = {}) {
     });
     const newPos = new Array(G.length);
     const scaleFor = new Array(G.length);
+    G.forEach((b, i) => {
+      const t = new THREE.Vector3(...b.t);
+      if (anchorAt[i]) {
+        newPos[i] = anchorAt[i].clone();
+        scaleFor[i] = ratio[i] ?? globalS;
+      } else {
+        t.multiplyScalar(b.p < 0 ? globalS : scaleFor[b.p]);
+        newPos[i] = b.p < 0 ? t : t.applyQuaternion(R0.quat[b.p]).add(newPos[b.p]);
+        scaleFor[i] = b.p < 0 ? globalS : scaleFor[b.p];
+      }
+    });
+    // Tail, ears and hair: spare bones go to them. What hangs on those bones stays where it was.
+    const boneIndex = new Map(src.bones.map((b, i) => [b, i]));
+    const movingBones = new Set();
+    let laid = { parts: new Map(), partOf: [] };
+    if (options.moving?.size) {
+      const skin = src.meshes.filter((m) => m.isSkinnedMesh).map((mesh) => {
+        const { skinIndex: SI, skinWeight: SW } = mesh.geometry.attributes;
+        return { pos: bakeMesh(mesh, false).pos, holders: (v, add) => {
+          for (let c = 0; c < 4; c++) {
+            const w = SW.getComponent(v, c), i = w ? boneIndex.get(mesh.skeleton.bones[SI.getComponent(v, c)]) : undefined;
+            if (i !== undefined) add(i, w);
+          }
+        } };
+      });
+      laid = layParts({ moving: options.moving, parent: src.parent, place: Jb, skin, body: new Set(map.values()), report });
+      for (const [id, part] of laid.parts) {
+        part.games = part.def.bones.map(gi);
+        if (part.games.some((g) => g === undefined)) throw new FitError(`This game skeleton has no spare bones for: ${part.def.label.toLowerCase()} (${id}).`);
+        part.games.forEach((g, i) => { newPos[g] = part.joints[i].clone(); movingBones.add(g); });
+      }
+    }
     const outBones = [];
     const byName = new Map();
     const root = new THREE.Group();
     root.name = src.name || "character";
     G.forEach((b, i) => {
       const t = new THREE.Vector3(...b.t);
-      if (anchorAt[i]) {
-        if (b.p < 0) t.copy(anchorAt[i]);
-        else t.subVectors(anchorAt[i], newPos[b.p]).applyQuaternion(R0.quat[b.p].clone().invert());
-        newPos[i] = anchorAt[i].clone();
-        scaleFor[i] = ratio[i] ?? globalS;
-      } else {
-        t.multiplyScalar(b.p < 0 ? globalS : scaleFor[b.p]);
-        newPos[i] = b.p < 0 ? t.clone() : t.clone().applyQuaternion(R0.quat[b.p]).add(newPos[b.p]);
-        scaleFor[i] = b.p < 0 ? globalS : scaleFor[b.p];
-      }
+      if (b.p < 0) t.copy(newPos[i]);
+      else if (anchorAt[i] || movingBones.has(i) || movingBones.has(b.p)) t.subVectors(newPos[i], newPos[b.p]).applyQuaternion(R0.quat[b.p].clone().invert());
+      else t.multiplyScalar(scaleFor[b.p]);
       const B = new THREE.Bone();
       B.name = b.n;
       B.position.copy(t);
       B.quaternion.set(...b.r);
       if (b.s) B.scale.set(...b.s);
       (b.p < 0 ? root : outBones[b.p]).add(B);
+      if (movingBones.has(i)) { // exactly there, also under a bone that isn't at its full size
+        B.parent.updateWorldMatrix(true, false);
+        B.position.copy(B.parent.worldToLocal(newPos[i].clone()));
+      }
       outBones.push(B);
       byName.set(b.n, B);
     });
@@ -466,7 +497,7 @@ export function fit(src, map, target, options = {}) {
       for (let k = i; k >= 0; k = src.parent[k]) if (rules[k]) return rules[k];
       return { g: gi("SKEL_ROOT") };
     };
-    const resolved = src.bones.map((_, i) => ruleFor(i));
+    const resolved = src.bones.map((_, i) => (laid.partOf[i] ? { part: laid.partOf[i] } : ruleFor(i)));
     const chains = {
       spine: { joints: SPINE.slice(1).map((n) => newPos[gi(n)]), bones: SPINE.slice(1).map(gi) },
       neck: { joints: NECK.map((n) => newPos[gi(n)]), bones: NECK.map(gi) },
@@ -474,7 +505,6 @@ export function fit(src, map, target, options = {}) {
     const splits = splitsFor({ added, where, target, R0, neckFrom: { from: SPINE.slice(1).map(gi), start: lastSpine } });
     const anchorList = [...anchors.keys()].map((n) => ({ g: gi(n), p: newPos[gi(n)] }));
     const nearestAnchor = (p) => anchorList.reduce((a, b) => (b.p.distanceToSquared(p) < a.p.distanceToSquared(p) ? b : a)).g;
-    const boneIndex = new Map(src.bones.map((b, i) => [b, i]));
     const ancestorBone = (o) => {
       for (let p = o.parent; p; p = p.parent) if (boneIndex.has(p)) return boneIndex.get(p);
       return -1;
@@ -507,7 +537,8 @@ export function fit(src, map, target, options = {}) {
         acc.length = 0;
         const add = (i, w) => {
           const r = resolved[i];
-          if (r.chain) chainWeights(p, chains[r.chain].joints, chains[r.chain].bones, acc, w);
+          if (r.part) partWeights(p, r.part, r.part.games, acc, w);
+          else if (r.chain) chainWeights(p, chains[r.chain].joints, chains[r.chain].bones, acc, w);
           else acc.push([r.g, w]);
         };
         if (mesh.isSkinnedMesh && !baked.zero[v]) {
@@ -555,20 +586,23 @@ export function fit(src, map, target, options = {}) {
     if (morphs) report.push({ level: "info", text: `Blend shapes (facial expressions) on ${morphs} mesh${morphs === 1 ? "" : "es"} are not kept` });
 
     root.userData.characterswap = {
-      tool: "VicePeds Importer",
+      tool: "VicePeds Continued Importer",
       target: target.kind,
       source: src.fileName,
       height: +height.toFixed(3),
       boneMap: Object.fromEntries([...map].map(([slot, i]) => [slot, src.bones[i].name])),
       ...(placed.size ? { placed: [...placed.keys()] } : {}),
     };
+    const physics = settingsText({ parts: laid.parts, // the hips stay where the game has them (tools/zdd/skeleton.py, KEEP)
+      at: (n) => (n === "SKEL_Pelvis" ? gp(n) : newPos[gi(n)]), target: target.kind, name: src.name || src.fileName });
+    if (physics) root.userData.characterswap.vicephysics = physics;
     // Where each joint ended up, and how to say a place as a share of the height (for placing by hand).
     const rootZ = gp("SKEL_ROOT").z;
     const joints = new Map([...where].filter(([id]) => R0.index.has(SLOT.get(id).game)));
     const share = (p) => toShare(p, height, target.feetY, rootZ);
     const restLocal = new Map(outBones.map((b) => [b.name, b.quaternion.clone()]));
     const restPos = new Map(outBones.map((b) => [b.name, b.position.clone()]));
-    return { root, bones: byName, skeleton, meshes, report, height, half: wide * k, restLocal, restPos, anchors: [...anchors.keys()], joints, share, added };
+    return { root, bones: byName, skeleton, meshes, report, height, half: wide * k, restLocal, restPos, anchors: [...anchors.keys()], joints, share, added, physics, parts: laid.parts };
   } finally {
     // Leave the original standing upright at the fitted size, but unposed.
     const keep = { p: src.norm.position.clone(), q: src.norm.quaternion.clone(), s: src.norm.scale.clone() };

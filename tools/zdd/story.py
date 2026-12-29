@@ -475,6 +475,30 @@ def net(text, target, carrier):
     return "\n".join(lines), done
 
 
+LAMPS = ("C087A1C9", "1B043A62")  # the ankle tracker's light, as worn and in its other version
+CALF, LAMP_BONE = "D1BD2D01", "3F7BE8FD"  # joaat of SKEL_R_Calf and of anklet.LAMP_BONE
+
+
+def lamp(text, data):
+    """The ankle tracker's light hung on another bone, in the list and in the lead's own file DATA. Returns both and how many entries."""
+    lines, out, n, own = text.split("\n"), bytearray(data), 0, 0
+    for i, line in enumerate(lines):
+        if any(f"<_0x096BF8D0>0x{x}<" in line for x in LAMPS):
+            if f"<_0x1D4922C7>0x{CALF}<" not in lines[i - 2]:
+                raise ValueError("the ankle tracker's light is not laid out as expected")
+            lines[i - 2], n = lines[i - 2].replace(CALF, LAMP_BONE), n + 1
+    for x in LAMPS:  # the bone, 4 bytes, the lamp's model, then its name twice
+        at = data.find(le(x) * 2)
+        while at != -1:
+            if data[at - 16:at - 12] == le(CALF):
+                out[at - 16:at - 12] = le(LAMP_BONE)
+                own += 1
+            at = data.find(le(x) * 2, at + 1)
+    if n != 2:
+        raise ValueError(f"{n} entries of the ankle tracker's light, not 2")
+    return "\n".join(lines), bytes(out), n, own
+
+
 def no_print(text, data, mine, target):
     """No print on the character: the items MINE lose the key that names one, in the list and in her own file DATA (there all items do:
     they draw her or nothing). Returns both and how many in each."""

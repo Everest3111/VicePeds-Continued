@@ -1,19 +1,23 @@
-// VicePeds Importer: drop a rigged character, map its bones, fit it to GTA VI's skeleton, test, export.
+// VicePeds Continued Importer (built on the VicePeds Importer, MIT): drop a rigged character, map its bones, fit it to GTA VI's skeleton, test, export.
 import * as THREE from "three";
 import { Viewer } from "./viewer.js";
 import { loadFiles, describeSource, describeLooks, checkSource, FORMATS, MODEL_EXT } from "./source.js";
 import { fixJob, applyFix, dropGlass, glassMeshes, stillBlank } from "./textures.js";
 import { SLOTS, SLOT, autoMap } from "./bonemap.js";
+import { MOVING, findMoving } from "./moving.js";
 import { canAdd, isMissing, otherSide } from "./placing.js";
 import { fit, FitError, bakeMesh } from "./fit.js";
 import { TARGETS } from "./skeleton.js";
 import { TestMotion } from "./motion.js";
-import { animationPanel } from "./gameanims.js";
+import { physicsPanel } from "./physicspanel.js";
+import { trackerPanel } from "./trackerpanel.js";
+import { animationPanel, leadMotion, toThree } from "./gameanims.js";
 import { rigPanel } from "./rigpanel.js";
 import { texturePanel } from "./texturepanel.js";
 import { isPicture } from "./materials.js";
 import { EXPORTERS } from "./exporters/index.js";
-import { settingsWindow, keepButton, remembered } from "./settings.js";
+import { settingsWindow, keepButton, remembered, AUTOSAVE, numberOf } from "./settings.js";
+import { PROJECT_EXT, modelBytes, restoreBumps, looksOf, pack, unpack } from "./project.js";
 
 const host = window.csHost || null;
 const $ = (id) => document.getElementById(id);
@@ -22,6 +26,7 @@ const state = {
   src: null,
   map: new Map(),
   placed: new Map(), // joints put in place by hand: slot -> share of the height (placing.js), or null for a guess
+  moving: new Map(), // tail, ears and hair for ViceDynamics: part -> its first bone (moving.js); empty: they stay stiff
   past: [], // the mapping and placed joints before each change, for Undo
   placing: false,
   target: TARGETS.male,
@@ -33,7 +38,7 @@ const state = {
   selected: null,
 };
 window.__cs = state; // for debugging from the dev tools
-state.lib = { THREE, fit, autoMap, TARGETS, bakeMesh, loadFiles, describeSource, EXPORTERS, open: (...a) => openFiles(...a) };
+state.lib = { THREE, fit, autoMap, TARGETS, bakeMesh, loadFiles, describeSource, EXPORTERS, exportBytes: (e) => exportBytes(e), open: (...a) => openFiles(...a) };
 
 const viewer = new Viewer($("canvas"));
 viewer.setFloor(state.target.feetY);
@@ -77,7 +82,7 @@ function renderSummary() {
   el.classList.toggle("bad", missing.length > 0);
   el.innerHTML = `<b>${required.length - missing.length} / ${required.length}</b> needed bones mapped · ${all} / ${SLOTS.length} in all
     <div class="bar"><i style="width:${pct}%"></i></div>` +
-    (missing.length ? `<div class="miss">Missing: ${missing.map((s) => (/^(Left|Right) /.test(s.group) ? s.group.split(" ")[0] + " " : "") + s.label.toLowerCase()).join(", ")}</div>` : `<div style="color:var(--aqua)">Every needed bone is mapped</div>`);
+    (missing.length ? `<div class="miss">Missing: ${missing.map((s) => (/^(Left|Right) /.test(s.group) ? s.group.split(" ")[0] + " " : "") + s.label.toLowerCase()).join(", ")}</div>` : `<div style="color:var(--good)">Every needed bone is mapped</div>`);
 }
 function list(el, items) {
   el.replaceChildren(
@@ -96,6 +101,8 @@ $("target").onchange = () => {
   state.target = TARGETS[$("target").value];
   viewer.setFloor(state.target.feetY);
   viewer.setGameSkeleton(state.target);
+  physics.render();
+  trackerFits();
   if (state.src) list($("checks"), checkSource(state.src, state.target));
   refit();
 };
@@ -131,20 +138,104 @@ $("showGame").onclick = () => {
   $("showGame").classList.toggle("on", viewer.showGame);
   viewer.layout();
 };
-$("motion").onclick = () => setMotion(!state.motion);
+$("motion").onclick = () => (state.motion || state.lead ? setMotion(false) : startMotion());
+$("motionKind").onchange = () => startMotion();
+// Stand, walk, run and sprint are the game's own when the game is here, else simple ones made here (motion.js).
+async function startMotion() {
+  const kind = $("motionKind").value;
+  if (!state.fitted) return;
+  if (kind === "bend" || !host?.animations) return setMotion(true);
+  setMotion(false);
+  const fitted = state.fitted, wanted = (state.wanted = {});
+  let clip = null;
+  try {
+    clip = await leadMotion(host, state.target, kind);
+  } catch (e) {
+    console.warn(e);
+  }
+  if (state.wanted !== wanted || state.fitted !== fitted) return;  // something else was started meanwhile
+  if (!clip) return setMotion(true);
+  anims.forget();
+  const made = toThree(clip, fitted, state.target, true);
+  playClip(made.clip, 1, made.pace);
+  state.lead = true;
+  $("motion").classList.add("on");
+  $("motion").textContent = "■ Stop motion";
+}
 function setMotion(on) {
   if (on) setPlacing(false);
   stopClip();
+  state.wanted = null;
   if (state.motion) state.motion.rest();
-  state.motion = on && state.fitted ? new TestMotion(state.fitted) : null;
+  state.motion = on && state.fitted ? new TestMotion(state.fitted, $("motionKind").value, 0, physics.settings) : null;
   $("motion").classList.toggle("on", !!state.motion);
   $("motion").textContent = state.motion ? "■ Stop motion" : "▶ Test motion";
 }
 viewer.onTick((dt) => {
   if (state.motion) state.motion.update(dt);
-  if (state.mixer) state.mixer.update(dt);
+  if (state.mixer) {
+    state.mixer.update(dt);
+    state.sway?.overlay(dt); // the tail, ears and hair, which the game's animations know nothing of
+  }
   anims.tick();
 });
+
+// ---------- the ViceDynamics settings ----------
+const physics = physicsPanel({
+  host, status,
+  who: () => (state.target.kind === "female" ? "lucia" : "jason"),
+  // A change is seen on a body that moves.
+  started: () => {
+    if (!state.fitted || state.motion || state.mixer) return;
+    if ($("motionKind").value === "bend") $("motionKind").value = "walk";
+    startMotion();
+  },
+});
+$("physics").onclick = () => {
+  if (anims.shown) showAnims(false);
+  if (textures.shown) textures.close();
+  // Its panel stands where the original model does.
+  tracker.show(false);
+  if (!physics.shown && viewer.mode !== "fitted") $("viewMode").querySelector('[data-mode="fitted"]').click();
+  physics.show(!physics.shown);
+};
+
+// ---------- the ankle tracker ----------
+let motionBefore = false, bonesBefore = null;
+const tracker = trackerPanel({
+  fitted: () => state.fitted,
+  lucia: () => state.target.kind === "female",
+  // It is put on the character standing at rest; what was playing goes on after.
+  atRest: () => ((motionBefore = !!(state.motion || state.lead)), setMotion(false), stopClip(), restPose()),
+  again: () => motionBefore && startMotion(),
+  changed: () => saveMap(),
+  // Close to the shin, from the side it sits on, without the bones over it; and back again.
+  look: (shin) => {
+    const at = shin.getWorldPosition(new THREE.Vector3()), foot = state.fitted.bones.get("SKEL_R_Foot").getWorldPosition(new THREE.Vector3()), size = state.fitted.height;
+    if (bonesBefore === null) (bonesBefore = viewer.showBones), viewer.showBones && $("showBones").click();
+    viewer.flight = null;
+    viewer.controls.target.copy(at.lerp(foot, 0.7));
+    viewer.camera.position.copy(viewer.controls.target).add(new THREE.Vector3(-0.42, 0.1, 0.42).multiplyScalar(size));
+    viewer.controls.update();
+  },
+  away: () => {
+    if (bonesBefore !== null && bonesBefore !== viewer.showBones) $("showBones").click();
+    if (bonesBefore !== null) viewer.frame();
+    bonesBefore = null;
+  },
+});
+$("tracker").onclick = () => {
+  if (anims.shown) showAnims(false);
+  if (textures.shown) textures.close();
+  physics.show(false);
+  if (!tracker.shown && viewer.mode !== "fitted") $("viewMode").querySelector('[data-mode="fitted"]').click();
+  tracker.show(!tracker.shown);
+};
+function trackerFits() {
+  const on = state.target.kind === "female";
+  $("tracker").classList.toggle("hidden", !on);
+  if (!on && tracker.shown) tracker.show(false);
+}
 
 // ---------- game animations: from the game's files (gameanims.js), or a file that has them ----------
 const anims = animationPanel({
@@ -159,7 +250,7 @@ $("loadAnim").onclick = () => showAnims(!anims.shown);
 let modeBefore = "both";
 function showAnims(on) {
   if (on === anims.shown) return;
-  if (on) setPlacing(false), textures.close();
+  if (on) setPlacing(false), textures.close(), physics.show(false), tracker.show(false);
   if (on && textures.shown) return;
   // The panel stands where the original model does: only the fitted one is shown while it's open.
   if (on) modeBefore = viewer.mode;
@@ -212,17 +303,23 @@ $("clips").onchange = () => {
   anims.forget();
   playClip(state.clips[Number($("clips").value)]);
 };
-function playClip(clip) {
+function playClip(clip, speed, pace) {
   setMotion(false);
   stopClip();
   if (!state.fitted || !clip) return;
+  state.sway = new TestMotion(state.fitted, "sway", pace, physics.settings);
   state.mixer = new THREE.AnimationMixer(state.fitted.root);
-  state.action = state.mixer.clipAction(clip).setEffectiveTimeScale(Number($("animSpeed").value)).play();
+  state.action = state.mixer.clipAction(clip).setEffectiveTimeScale(speed ?? Number($("animSpeed").value)).play();
 }
 function stopClip() {
   if (!state.mixer) return;
   state.mixer.stopAllAction();
-  state.mixer = state.action = null;
+  state.mixer = state.action = state.sway = null;
+  if (state.lead) {
+    state.lead = false;
+    $("motion").classList.remove("on");
+    $("motion").textContent = "▶ Test motion";
+  }
   restPose();
   anims.stopped();
 }
@@ -287,6 +384,8 @@ async function droppedFiles(dt) {
 
 // PART: the part in the textures panel they were dropped on.
 async function openFiles(files, via = host, part) {
+  const project = files.find((f) => f.name.toLowerCase().endsWith(`.${PROJECT_EXT}`));
+  if (project) return openProject(new Uint8Array(await project.arrayBuffer()), host?.pathForFile?.(project) || "");
   const model = files.find((f) => MODEL_EXT.test(f.name));
   const blendFile = files.find((f) => /\.blend$/i.test(f.name));
   const blend = (blendFile && host?.pathForFile?.(blendFile)) || "";
@@ -311,12 +410,145 @@ async function openFiles(files, via = host, part) {
     const src = describeSource(loaded);
     if (!src.meshes.length) throw new Error(`There's no 3D model in ${loaded.fileName}. It may be damaged or empty.`);
     src.blend = blend;
+    await autosave(); // of what was open before
     setSource(src);
+    host?.projectFile?.(null);
   } catch (e) {
     console.error(e);
     status(e.message || String(e), true);
   }
 }
+
+// ---------- projects ----------
+const chosen = () => {
+  const { src } = state, name = (i) => src.info[i].name;
+  return { version: 1, name: src.name, fileName: src.fileName, format: src.format, rigged: !!src.rigged, target: state.target.kind, heightMode: $("heightMode").value, height: $("heightValue").value,
+    map: [...state.map].map(([slot, i]) => [slot, name(i)]), placed: [...state.placed], moving: [...state.moving].map(([id, i]) => [id, name(i)]), own: $("gameOwn").checked, body: $("gameBody").checked, tracker: { ...tracker.want } };
+};
+async function openProject(bytes, file, unpacked) {
+  try {
+    const { choices: c, model } = unpacked || unpack(bytes);
+    status(`Opening ${c.name}…`);
+    const loaded = await loadFiles([new File([model], "project.glb")], null);
+    restoreBumps(loaded.root);
+    const src = describeSource({ ...loaded, fileName: String(c.fileName || "Character"), format: String(c.format || "GLB") });
+    if (!src.meshes.length) throw new Error("There's no model in this project.");
+    if (c.rigged) src.rigged = true;
+    await autosave();
+    if (TARGETS[c.target]) ($("target").value = c.target), (state.target = TARGETS[c.target]), viewer.setGameSkeleton(state.target), physics.render(), trackerFits();
+    if (["model", "target", "custom"].includes(c.heightMode)) $("heightMode").value = c.heightMode;
+    if (Number(c.height) > 0) $("heightValue").value = c.height;
+    for (const id of ["heightValue", "heightUnit"]) $(id).classList.toggle("hidden", $("heightMode").value !== "custom");
+    $("gameOwn").checked = c.own !== false;
+    $("gameBody").checked = c.body !== false;
+    setSource(src);
+    const at = new Map(src.info.map((b, i) => [b.name, i])), bones = (l, ok) => new Map((l || []).filter(([id, n]) => ok(id) && at.has(n)).map(([id, n]) => [id, at.get(n)]));
+    tracker.want = c.tracker;
+    state.map = bones(c.map, (id) => SLOT.has(id));
+    state.moving = bones(c.moving, (id) => MOVING.some((m) => m.id === id));
+    state.placed = new Map((c.placed || []).filter(([id, p]) => SLOT.has(id) && (p === null || (Array.isArray(p) && p.length === 3 && p.every(Number.isFinite)))));
+    afterChange();
+    host?.projectFile?.(file || null);
+    kept.said = JSON.stringify(chosen()) + looksOf(src);
+    const said = `${c.name} is open again, with everything set as it was saved.`;
+    status(said, false, true);
+    setTimeout(() => state.src === src && state.fitted && status(said, false, true), 400); // the fit says its own in between
+    return true;
+  } catch (e) {
+    console.error(e);
+    status(e.message || String(e), true);
+    return false;
+  }
+}
+// The model's bytes take a moment to make: kept until its shape or a picture changes.
+const kept = { looks: null, bytes: null, model: null, said: null, busy: null };
+async function modelNow() {
+  const looks = looksOf(state.src);
+  if (kept.looks !== looks) Object.assign(kept, { bytes: await modelBytes(state.src), looks, model: null });
+  return kept.bytes;
+}
+async function saveProject(as) {
+  if (!state.src || !host?.projectSave) return;
+  $("projSave").disabled = true;
+  try {
+    status("Saving the project…");
+    const r = await host.projectSave({ name: state.src.name, as, bytes: pack(chosen(), await modelNow()) });
+    if (r.error) throw new Error(r.error);
+    status(r.file ? `Saved ${r.file}.` : "Nothing saved.", false, !!r.file);
+  } catch (e) {
+    console.error(e);
+    status(`The project wasn't saved: ${e.message}`, true);
+  }
+  $("projSave").disabled = !state.src;
+}
+$("projSave").onclick = (e) => saveProject(e.shiftKey);
+$("projOpen").onclick = async () => {
+  if (!host?.projectOpen) return $("fileInput").click();
+  const r = await host.projectOpen();
+  if (r.error) return status(r.error, true);
+  if (r.bytes) openProject(r.bytes, r.file);
+};
+
+// Every few minutes, when something changed since the last time, and before another model takes this one's place.
+function autosave() {
+  if (kept.busy) return kept.busy;
+  if (!state.src || !host?.autosaves || !numberOf(AUTOSAVE.every)) return Promise.resolve();
+  const said = JSON.stringify(chosen()) + looksOf(state.src);
+  if (said === kept.said) return Promise.resolve();
+  return (kept.busy = (async () => {
+    try {
+      const choices = chosen(), keep = numberOf(AUTOSAVE.keep), bytes = await modelNow();
+      let r = kept.model ? await host.autosaves({ action: "save", keep, save: { choices, model: kept.model } }) : { need: true };
+      if (r.need) r = await host.autosaves({ action: "save", keep, save: { choices, bytes } });
+      if (r.error) throw new Error(r.error);
+      kept.model = r.model;
+      kept.said = said;
+      await showAutosaves();
+    } catch (e) {
+      console.error(e);
+      status(`Autosave didn't work: ${e.message}`, true);
+    } finally {
+      kept.busy = null;
+    }
+  })());
+}
+let lastTry = Date.now();
+setInterval(() => {
+  const every = numberOf(AUTOSAVE.every);
+  if (!every || Date.now() - lastTry < every * 60000 || gameState.busy || rigger.shown || fixing) return;
+  lastTry = Date.now();
+  autosave();
+}, 5000);
+state.lib.autosave = autosave;
+const clock = (t) => { const d = new Date(t), today = new Date().toDateString() === d.toDateString(); return `${today ? "today" : d.toLocaleDateString()} ${d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`; };
+async function showAutosaves() {
+  if (!host?.autosaves) return;
+  const { list: all = [] } = await host.autosaves();
+  $("autoList").classList.toggle("hidden", !all.length);
+  if (all.length) $("autoList").textContent = `Autosaves (${all.length}): last ${clock(all[0].time)}, ${all[0].name}`;
+  $("autoRows").replaceChildren(...all.map((a) => {
+    const b = document.createElement("button"), when = document.createElement("small");
+    b.textContent = a.name;
+    when.textContent = clock(a.time);
+    b.append(when);
+    b.onclick = async () => {
+      const r = await host.autosaves({ action: "load", id: a.id });
+      if (r.error) return status(r.error, true);
+      $("autoBox").classList.remove("open");
+      openProject(null, "", { choices: r.choices, model: new Uint8Array(r.model) });
+    };
+    return b;
+  }));
+}
+$("autoList").onclick = () => showAutosaves().then(() => $("autoBox").classList.add("open"));
+$("autoClose").onclick = () => $("autoBox").classList.remove("open");
+showAutosaves();
+window.addEventListener("keydown", (e) => {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || gameState.busy) return;
+  const k = e.key.toLowerCase();
+  if (k === "s") e.preventDefault(), saveProject(e.shiftKey);
+  else if (k === "o") e.preventDefault(), $("projOpen").click();
+}, true);
 
 // ---------- colours lost on the way out of Blender ----------
 let fixing = false;
@@ -485,18 +717,28 @@ function setSource(src, sameLook) {
   if (state.src && sameLook) state.src.norm.traverse((o) => o.geometry?.dispose());
   else if (state.src) disposeObject(state.src.norm, true);
   state.src = src;
+  showOriginalSize(src); // so it stands in view while it is being fitted
   viewer.setOriginal(src.norm);
+  viewer.frame();
   $("empty").classList.add("hidden");
   $("fileName").textContent = src.fileName;
   list($("checks"), checkSource(src, state.target));
   showFix();
+  $("projSave").disabled = !host?.projectSave;
   $("autoMap").disabled = $("clearMap").disabled = !src.bones.length;
   state.installed = false;
 
   state.map = autoMap(src.info, state.target);
+  state.moving = new Map();
   const saved = loadSavedMap(src);
   if (saved) state.map = saved;
   state.placed = loadPlaced(src);
+  state.moving = loadMoving(src);
+  try {
+    tracker.want = JSON.parse(localStorage.getItem(mapKey(src) + ":tracker") || "null");
+  } catch {
+    tracker.want = null;
+  }
   state.fresh = true;
   renderSlots();
   refit(true);
@@ -515,7 +757,19 @@ function saveMap() {
   try {
     localStorage.setItem(mapKey(state.src), JSON.stringify(names));
     localStorage.setItem(mapKey(state.src) + ":placed", JSON.stringify([...state.placed]));
+    localStorage.setItem(mapKey(state.src) + ":tracker", JSON.stringify(tracker.want));
+    localStorage.setItem(mapKey(state.src) + ":moving", JSON.stringify([...state.moving].map(([id, i]) => [id, state.src.info[i].name])));
   } catch {}
+}
+// The tail, ears and hair: as they were left for this model, or what its bones are named (as in the template skeletons).
+function loadMoving(src) {
+  try {
+    const raw = localStorage.getItem(mapKey(src) + ":moving");
+    if (raw) return new Map(JSON.parse(raw).map(([id, name]) => [id, src.info.findIndex((b) => b.name === name)]).filter(([id, i]) => i >= 0 && MOVING.some((m) => m.id === id)));
+  } catch {
+    // unreadable: found anew
+  }
+  return src.bones.length ? findMoving(src.info, state.map) : new Map();
 }
 function loadPlaced(src) {
   try {
@@ -527,7 +781,7 @@ function loadPlaced(src) {
 }
 // Every change to the mapping or to a placed joint goes through here, so Undo can take it back.
 function change(edit, focusOn) {
-  state.past.push([new Map(state.map), new Map(state.placed)]);
+  state.past.push([new Map(state.map), new Map(state.placed), new Map(state.moving)]);
   if (state.past.length > 100) state.past.shift();
   edit();
   afterChange(focusOn);
@@ -541,7 +795,7 @@ function afterChange(focusOn) {
 function undo() {
   const before = state.past.pop();
   if (!before || !state.src) return;
-  [state.map, state.placed] = before;
+  [state.map, state.placed, state.moving] = before;
   afterChange();
 }
 function loadSavedMap(src) {
@@ -564,6 +818,7 @@ $("clearMap").onclick = () => {
   change(() => {
     state.map = new Map();
     state.placed = new Map();
+    state.moving = new Map();
   });
 };
 
@@ -638,9 +893,51 @@ function renderSlots() {
     g.append(h, rows);
     out.push(g);
   }
+  out.push(movingGroup());
   $("slots").replaceChildren(...out);
   renderSummary();
   updateSteps();
+}
+// Tail, ears and hair: only the first bone of each is picked, the rest follows by itself.
+function movingGroup() {
+  const src = state.src, g = document.createElement("div"), h = document.createElement("h3"), rows = document.createElement("div");
+  const name = "Tail, ears and hair";
+  g.className = "group" + (closedGroups.has(name) ? " closed" : "");
+  h.innerHTML = `<span class="name">${name}</span><span>${state.moving.size} / ${MOVING.length}</span>`;
+  h.title = "They move in the game with the ViceDynamics plugin, for a character in Jason's or Lucia's place";
+  h.onclick = () => {
+    g.classList.toggle("closed");
+    g.classList.contains("closed") ? closedGroups.add(name) : closedGroups.delete(name);
+  };
+  rows.className = "rows";
+  const find = document.createElement("button");
+  find.id = "findMoving";
+  find.textContent = "Find them by name";
+  find.disabled = !src || !src.bones.length;
+  find.onclick = () => {
+    const found = findMoving(src.info, state.map);
+    if (!found.size) return status("No tail, ear or hair bones found by name. Pick the first bone of each in the list.");
+    change(() => (state.moving = found));
+  };
+  rows.append(find);
+  for (const m of MOVING) {
+    const row = document.createElement("div"), label = document.createElement("label"), sel = document.createElement("select");
+    row.className = "slot moving";
+    label.textContent = m.label;
+    label.title = "Its first bone, where it leaves the body. The bones on it follow by themselves";
+    const i = state.moving.get(m.id);
+    sel.append(new Option(i === undefined ? "— stays stiff —" : src.info[i].name, i === undefined ? "" : String(i)));
+    sel.disabled = !src;
+    const fill = () => src && boneOptions(sel);
+    sel.addEventListener("mousedown", fill);
+    sel.addEventListener("focus", fill);
+    sel.addEventListener("keydown", fill);
+    sel.onchange = () => change(() => (sel.value === "" ? state.moving.delete(m.id) : state.moving.set(m.id, Number(sel.value))));
+    row.append(label, sel);
+    rows.append(row);
+  }
+  g.append(h, rows);
+  return g;
 }
 // How much of the model to show around a joint, as a share of its height.
 const nearOf = (slot) => (slot.finger ? 0.14 : /\.(hand|foot|toe)$/.test(slot.id) ? 0.32 : slot.group === "Body" && slot.id !== "hips" ? 0.42 : 0.62);
@@ -708,7 +1005,7 @@ function showPlacing() {
   if (!state.placing) return viewer.setPlacing(null);
   const joints = !state.fitted ? [] : SLOTS.filter((s) => state.fitted.joints.has(s.id)).map((s) => ({
     id: s.id, name: s.game, label: fullName(s),
-    color: state.placed.has(s.id) ? 0xffbf8f : s.id[1] !== "." ? 0xd9c8f0 : s.id[0] === "L" ? 0x7fd8d0 : 0xff7aa2,
+    color: state.placed.has(s.id) ? 0xff9c8f : s.id[1] !== "." ? 0xe6f7fd : s.id[0] === "L" ? 0x74e5bc : 0x5cd6f7,
   }));
   viewer.setPlacing({ joints, onPick: (id) => select(id, false), onMoving: showPlace, onMoved: (p) => movePlaced(state.selected, p) }, state.selected);
   const at = state.fitted && state.fitted.joints.get(state.selected);
@@ -758,7 +1055,7 @@ function refit(now) {
 function doFit() {
   const src = state.src;
   if (!src || rigger.shown) return;
-  const wasMoving = !!state.motion;
+  const wasMoving = !!state.motion || !!state.lead;
   const wasPlaying = anims.playing;
   const focusOn = state.focusNext;
   state.focusNext = null;
@@ -770,7 +1067,7 @@ function doFit() {
     viewer.setFitted(null);
   }
   viewer.setRuler(0);
-  $("export").disabled = $("motion").disabled = $("loadAnim").disabled = true;
+  $("export").disabled = $("motionKind").disabled = $("motion").disabled = $("loadAnim").disabled = true;
   $("spineNote").classList.add("hidden");
   if (!src.bones.length || !src.meshes.length) {
     list($("report"), [{ level: "info", text: src.meshes.length ? "Needs bones first" : "Nothing to fit" }]);
@@ -789,14 +1086,16 @@ function doFit() {
       heightMode: $("heightMode").value,
       height: Number($("heightValue").value),
       placed: state.placed,
+      moving: state.moving,
     });
     state.fitted = fitted;
     viewer.setFitted(fitted);
+    tracker.refit();
     const tall = tallWarning();
     list($("report"), tall ? [{ level: "warn", text: tall }, ...fitted.report] : fitted.report);
-    $("export").disabled = $("motion").disabled = $("loadAnim").disabled = false;
+    $("export").disabled = $("motionKind").disabled = $("motion").disabled = $("loadAnim").disabled = false;
     status(`Fitted to the ${state.target.kind} skeleton in ${Math.round(performance.now() - t0)} ms. Press Test motion to see it move.`);
-    if (wasMoving) setMotion(true);
+    if (wasMoving) startMotion();
     if (wasPlaying) anims.again();
   } catch (e) {
     if (!(e instanceof FitError)) console.error(e);
@@ -837,18 +1136,38 @@ function showOriginalSize(src) {
   viewer.setSize(box.max.y - box.min.y, Math.max(Math.abs(box.min.x), Math.abs(box.max.x)));
 }
 
+// ---------- the template skeletons ----------
+$("tplSave").onclick = async () => {
+  if (!host?.saveTemplates) return status("The templates are in the desktop app's template folder.", true);
+  const r = await host.saveTemplates();
+  if (r.error) status(r.error, true);
+  else status(r.folder ? `Saved both template skeletons and their guide in ${r.folder}.` : "Nothing saved.", false, !!r.folder);
+};
+$("tplOpen").onclick = async () => {
+  const name = `Template_${state.target.kind === "female" ? "Female" : "Male"}.fbx`;
+  try {
+    const bytes = host?.template ? await host.template(name) : await (await fetch(`template/${name}`)).arrayBuffer();
+    await openFiles([new File([bytes], name)]);
+  } catch (e) {
+    status(`The template couldn't be opened: ${e.message}`, true);
+  }
+};
+
 // ---------- export ----------
 // The fitted character as a file's bytes, in rest pose whatever the view is playing.
 async function exportBytes(exporter) {
   setMotion(false);
   stopClip();
   restPose();
-  return exporter.export(state.fitted);
+  const own = state.fitted.root.userData.characterswap, where = tracker.chosen();
+  if (where) own.tracker = where;
+  else delete own.tracker;
+  return tracker.without(() => exporter.export(state.fitted));
 }
 $("export").onclick = async () => {
   if (!state.fitted) return;
   const exporter = EXPORTERS[0];
-  const wasMoving = !!state.motion;
+  const wasMoving = !!state.motion || !!state.lead;
   $("export").disabled = true;
   try {
     status("Exporting…");
@@ -872,7 +1191,7 @@ $("export").onclick = async () => {
     status(`Export failed: ${e.message}`, true);
   }
   $("export").disabled = false;
-  if (wasMoving) setMotion(true);
+  if (wasMoving) startMotion();
 };
 
 // ---------- install into the game ----------
@@ -907,7 +1226,7 @@ function cannotInstall(s) {
   if (!state.fitted) return "The character isn't fitted yet. Check the bone mapping on the right.";
   if (!s) return "";
   if (s.problems.length) return s.problems.map((p) => p.text).join(" ");
-  if (s.strange.length) return `${s.strange.join(" and ")} in VODKA's mods\\rpf folder isn't from VicePeds. Another mod may be using it, and two mods can't share it.`;
+  if (s.strange.length) return `${s.strange.join(" and ")} in the mods\\rpf folder isn't from VicePeds. Another mod may be using it, and two mods can't share it.`;
   return "";
 }
 // The same for saving it as a new character: that changes none of the files the game has.
@@ -967,6 +1286,35 @@ function renderGame() {
   if (why && !gameState.busy && !$("gameText").textContent) gameText(why);
 }
 const gameName = () => $("gameName").value.trim() || "Character";
+// The characters saved for the game, each with its name to change.
+async function savedOnes(change) {
+  if (!host?.characters) return;
+  const r = await host.characters(change), note = (text, bad) => (($("savedNote").textContent = text), $("savedNote").classList.toggle("err", !!bad));
+  if (r.error) return note(r.error, true), false;
+  $("savedOnes").classList.toggle("hidden", !r.characters.length);
+  $("savedRows").replaceChildren(...r.characters.map((c) => {
+    const row = document.createElement("form"), name = document.createElement("input"), body = document.createElement("small"), go = document.createElement("button");
+    row.className = "savedRow";
+    Object.assign(name, { value: c.name, maxLength: 60, spellcheck: false, title: c.file });
+    name.setAttribute("aria-label", `Name of ${c.name}`);
+    body.textContent = c.body;
+    go.textContent = "Rename";
+    go.disabled = true;
+    name.oninput = () => (go.disabled = !name.value.trim() || name.value.trim() === c.name);
+    row.onsubmit = async (e) => {
+      e.preventDefault();
+      if (go.disabled || gameState.busy) return;
+      go.disabled = true;
+      const to = name.value.trim();
+      if ((await savedOnes({ file: c.file, name: to })) === false) return (go.disabled = false);
+      status(`${c.name} is now called ${to}.`, false, true);
+    };
+    row.append(name, body, go);
+    return row;
+  }));
+  note(change ? "Renamed. The game shows it from its next start." : "");
+  return true;
+}
 async function openGame() {
   if (gameBox.classList.contains("open")) return;
   gameBox.classList.add("open");
@@ -977,6 +1325,7 @@ async function openGame() {
   gameText(host ? "Looking at what's in the game…" : "Installing works in the desktop app (npm start), not in a browser.");
   renderGame();
   if (!host) return;
+  savedOnes();
   const r = await host.game("status");
   gameText(r.error, "err");
   gameState.last = r.status || null;
@@ -984,6 +1333,10 @@ async function openGame() {
 }
 async function runGame(action, start) {
   if (gameState.busy) return;
+  // Everybody but Jason and Lucia shares one skeleton, where the spare bones stand elsewhere: the tail would be pulled out of shape.
+  // So a new character is saved without them moving.
+  if (state.moving.size && action === "install" && !$("gameOwn").checked)
+    return gameText("Moving tails, ears and hair need the character's own proportions: tick that first, or clear them (on the right).", "err");
   const replace = !!gameState.replace && gameState.replace === gameName();
   gameState.busy = true;
   gameState.replace = "";
@@ -996,9 +1349,15 @@ async function runGame(action, start) {
     if (action === "install" || action === "character") {
       $("gameSteps").classList.remove("hidden");
       gameStep("export");
-      bytes = await exportBytes(EXPORTERS[0]);
+      const moving = state.moving;
+      if (action === "character" && moving.size) (state.moving = new Map()), doFit();
+      try {
+        bytes = await exportBytes(EXPORTERS[0]);
+      } finally {
+        if (state.moving !== moving) (state.moving = moving), doFit();
+      }
     }
-    r = await host.game(action, gameName(), bytes, { own: $("gameOwn").checked, body: $("gameBody").checked, replace, slot: gameSlot() });
+    r = await host.game(action, gameName(), bytes, { own: $("gameOwn").checked, body: $("gameBody").checked, replace, slot: gameSlot(), physics: action === "install" ? state.fitted.physics : "" });
   } catch (e) {
     console.error(e);
     r = { error: e.message };
@@ -1041,10 +1400,11 @@ function savedCharacter(r) {
   } else {
     $("gameSteps").replaceChildren(...NEW_STEPS.map(([, label]) => Object.assign(document.createElement("li"), { className: "ok", textContent: label })));
     const text = !r.in_game
-      ? `Saved ${r.file}. The game loads characters from Custom Characters in VODKA's mods folder, so move it there to use it.`
+      ? `Saved ${r.file}. The game loads characters from Custom Characters in its mods folder, so move it there to use it.`
       : r.loader
       ? `${r.name} is saved. ${r.running ? "Restart" : "Start"} the game, press F3 and open Custom Characters.`
       : `${r.name} is saved, but the part that loads new characters couldn't be put in place while the game is open. Close the game and save once more.`;
+    savedOnes();
     const good = r.loader || !r.in_game;
     gameText(text, good ? "good" : "err");
     status(text, !good, good);
@@ -1052,7 +1412,7 @@ function savedCharacter(r) {
   renderGame();
 }
 $("game").onclick = openGame;
-$("gameNew").onclick = () => runGame("character", "This takes a minute or two. You can leave it running.");
+$("gameNew").onclick = () => runGame("character", "This will take a couple of minutes. You can leave it running.");
 $("gameOwn").onchange = renderGame;
 $("gameName").oninput = () => {
   if (gameState.replace) gameText("");
@@ -1060,7 +1420,7 @@ $("gameName").oninput = () => {
   renderGame();
 };
 $("gameClose").onclick = () => gameState.busy || gameBox.classList.remove("open");
-$("gameGo").onclick = () => runGame("install", "This takes a minute or two. You can leave it running.");
+$("gameGo").onclick = () => runGame("install", "This will take a couple of minutes. You can leave it running.");
 $("gameNormal").onclick = () => {
   const s = gameState.last;
   // Only one character is kept: say so before another one is lost, and go ahead on a second click.
@@ -1084,7 +1444,7 @@ $("gameSwap").onclick = () => runGame("swap", "Changing the two over…");
 if (host)
   host.onGameStep(({ step, text }) => {
     gameStep(step);
-    gameText(step === "wait" ? text : "This takes a minute or two. You can leave it running.");
+    gameText(step === "wait" ? text : "This will take a couple of minutes. You can leave it running.");
   });
 
 renderSlots();
@@ -1128,6 +1488,7 @@ window.addEventListener("keydown", (e) => {
     return rigger.shown ? rigger.undo() : textures.shown ? textures.undo() : undo();
   }
   if (e.ctrlKey || e.altKey || e.metaKey) return;
+  if ($("autoBox").classList.contains("open")) return e.key === "Escape" ? $("autoClose").click() : undefined;
   if (gameBox.classList.contains("open")) return e.key === "Escape" ? $("gameClose").click() : undefined;
   if (settings.shown) return e.key === "Escape" || (e.key === "," && !typing) ? settings.close() : undefined;
   if (typing) return;
@@ -1135,7 +1496,7 @@ window.addEventListener("keydown", (e) => {
   if (k === "r" || (k === "Enter" && rigger.shown)) return rigger.shown ? rigger.go() : clickIf("rigModel");
   if (rigger.shown && !"?hofltx".includes(k) && !helpBox.classList.contains("open")) return k === "Escape" ? rigger.close() : undefined;
   const views = { 1: "original", 2: "both", 3: "fitted" };
-  if (k === "Escape") return helpBox.classList.contains("open") ? helpBox.classList.remove("open") : anims.shown ? showAnims(false) : textures.shown ? textures.close() : setPlacing(false);
+  if (k === "Escape") return helpBox.classList.contains("open") ? helpBox.classList.remove("open") : physics.shown ? physics.show(false) : tracker.shown ? tracker.show(false) : anims.shown ? showAnims(false) : textures.shown ? textures.close() : setPlacing(false);
   if (k === "?" || k === "h" || (k === "/" && e.shiftKey)) return helpBox.classList.toggle("open");
   if (k === "," && !helpBox.classList.contains("open")) return settings.open();
   if (k === "o") return $("fileInput").click();
@@ -1144,6 +1505,8 @@ window.addEventListener("keydown", (e) => {
     e.preventDefault();
     return clickIf("motion");
   }
+  if (k === "p") return clickIf("physics");
+  if (k === "n") return $("tracker").classList.contains("hidden") ? undefined : clickIf("tracker");
   if (k === "a") return clickIf("loadAnim");
   if (k === "b") return clickIf("showBones");
   if (k === "j") return clickIf("place");

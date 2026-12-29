@@ -18,7 +18,7 @@ Take-Two Interactive. This project isn't connected to them or endorsed by them.
 | The Rust crates in those programs | see [licenses/rust-crates.txt](licenses/rust-crates.txt) | each its own |
 | [ViceViewerVI](https://github.com/rpfexplorer/ViceViewerVI) | part of the name list `tools/data/names.txt` | MIT |
 | [three.js](https://threejs.org) and the fflate it carries | the importer's 3D view and model readers | MIT |
-| [Electron](https://www.electronjs.org) and Chromium | the importer's window; their licences are `LICENSE` and `LICENSES.chromium.html` beside `VicePeds Importer.exe` | MIT and others |
+| [Electron](https://www.electronjs.org) and Chromium | the importer's window; their licences are `LICENSE` and `LICENSES.chromium.html` beside `VicePeds Continued Importer.exe` | MIT and others |
 
 ## ViceHook and vicerpf
 

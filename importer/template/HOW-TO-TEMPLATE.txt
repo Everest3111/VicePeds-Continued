@@ -1,0 +1,39 @@
+Template skeletons for VicePeds Continued Importer
+
+Template_Male.fbx     for a character in the man's place
+Template_Female.fbx   for a character in the woman's place
+
+What is in them
+- Template_Skeleton: 76 bones (man) or 73 (woman), in the pose and size of the game character. The importer knows all of them by name.
+- Reference_Body_DELETE_ME: a plain doll that shows the size and where the joints are.
+- Reference_TailEarsHair_DELETE_ME: shows where a tail, ears and hair go.
+
+How to use them (Blender, Maya, 3ds Max or any program that reads FBX)
+1. Import the FBX. It is 1.83 m (man) or 1.72 m (woman) tall and stands on the ground.
+2. Put your character over the doll. Move and size your MODEL until shoulders, elbows, knees and hands sit on the joints.
+   If your character is built differently, move the bones to its joints instead. Keep the bone names.
+3. Bind your model to Template_Skeleton (Blender: pick the model, then the skeleton, Ctrl+P, With Automatic Weights), and check
+   the weights by turning an arm, a leg and the head.
+4. Delete both DELETE_ME objects.
+5. Bones you don't need can go: Tail, Ear, Hair and FrontHair are only for characters that have those parts. Keep the others.
+6. Export as FBX or GLB with the skeleton, and drop the file into the importer. The bar on the right should be full.
+
+Parts that move by themselves in the game (needs the ViceDynamics mod)
+   Tail1, Tail2, ...         tail, from the root to the tip
+   Ear1 and Ear2, .L and .R  ears
+   Hair1, Hair2              back hair or a mane
+   Hair.L, Hair.R            side hair
+   FrontHair1, FrontHair2    front hair
+They need skin on them (weights), or nothing moves.
+
+Longer, shorter, more or fewer bones
+   The man's template has a long tail (6 bones, about 2 m), the woman's a short one (3 bones, 40 cm). Both are only examples.
+   A tail can be 20 cm to 3.5 m long, ears and hair 5 cm to 1.5 m. Any number of bones in a row works: move them, take some away,
+   or add more (Tail7, Tail8, ...) on the end. The importer looks for the first bone and follows the rest to the tip.
+
+Good to know
+- .L is the character's own left side.
+- The game has no shape keys (blend shapes): bake them in before you export.
+- Up to 4 bones can hold one point.
+
+The importer is built on VicePeds by FrosttysBots (MIT licence). The doll is made from plain shapes, nothing of it is from the game.

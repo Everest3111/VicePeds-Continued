@@ -5,7 +5,7 @@
 #   external\vicerpf         the archive tool with patches\vicerpf.patch (models whose size changes)
 #   external\vicerpf-carve   the same with patches\vicerpf-carve.patch (new characters)
 #   build\                   VicePeds.asi, CustomCharacters.dll, vicerpf_mods.dll and the tests
-#   VicePeds Importer\       VicePeds Importer.exe and all it needs
+#   VicePeds Continued Importer\   VicePeds Continued Importer.exe and all it needs
 #   release\                 with -Package: the two .zip files of a release, and their SHA-256
 param([switch]$Package, [switch]$SkipTests)
 $ErrorActionPreference = "Stop"

@@ -37,7 +37,7 @@ function dotTexture() {
   g.fillStyle = "#fff";
   g.fill();
   g.lineWidth = 8;
-  g.strokeStyle = "#17121f";
+  g.strokeStyle = "#06131b";
   g.stroke();
   return new THREE.CanvasTexture(c);
 }
@@ -52,7 +52,7 @@ export class Viewer {
   constructor(container) {
     this.container = container;
     const r = (this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }));
-    r.setClearColor(0, 0); // the sunset behind the models is the page's (#scene)
+    r.setClearColor(0, 0); // the backdrop behind the models is the page's (#scene)
     r.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     r.outputColorSpace = THREE.SRGBColorSpace;
     r.toneMapping = THREE.NeutralToneMapping; // ACES washes colours out
@@ -68,7 +68,7 @@ export class Viewer {
     key.position.set(1.5, 3, 4);
     scene.add(key);
     // Rim lights from behind: pink on the left, aqua on the right. Off (L) for neutral light to judge colors.
-    this.rims = [new THREE.DirectionalLight(0xff6a98, 1.5), new THREE.DirectionalLight(0x5fd6cc, 1.3)];
+    this.rims = [new THREE.DirectionalLight(0x4cc9f5, 1.5), new THREE.DirectionalLight(0x74e5bc, 1.3)];
     this.rims[0].position.set(-3, 2, -2.5);
     this.rims[1].position.set(3, 1.5, -2.5);
     scene.add(...this.rims);
@@ -81,7 +81,7 @@ export class Viewer {
     this.size = { height: 1.83, half: 0.9 };
 
     this.floorY = -1.04;
-    this.grid = new THREE.GridHelper(12, 24, 0xffb79a, 0xffb79a);
+    this.grid = new THREE.GridHelper(12, 24, 0x5cd6f7, 0x5cd6f7);
     this.grid.material.transparent = true;
     this.grid.material.opacity = 0.16;
     scene.add(this.grid);
@@ -129,8 +129,8 @@ export class Viewer {
     this.gizmo.addEventListener("objectChange", () => this.placing && this.placing.onMoving(this.handlePlace()));
     this.setupPicking(r.domElement);
 
-    this.markOriginal = dot(0xffbf8f);
-    this.markFitted = dot(0xffbf8f);
+    this.markOriginal = dot(0xf5ce72);
+    this.markFitted = dot(0xf5ce72);
     this.markBone = { original: null, fitted: null };
 
     this.tickers = [];
@@ -337,7 +337,7 @@ export class Viewer {
           if (!o.isMesh) return;
           for (const m of [].concat(o.material)) if (m?.emissive && m.name === this.flash && !lit.has(m)) lit.set(m, [m.emissive.getHex(), m.emissiveIntensity]);
         });
-    for (const m of lit.keys()) m.emissive.setHex(0xff7aa2), (m.emissiveIntensity = 0.35);
+    for (const m of lit.keys()) m.emissive.setHex(0x5cd6f7), (m.emissiveIntensity = 0.35);
     try {
       this.renderer.render(this.scene, this.camera);
     } finally {
@@ -366,12 +366,46 @@ export class Viewer {
     this.layout();
   }
 
+  // The bones as bars from joint to joint, drawn over the body so they show through it, with dark edges.
+  placeBones() {
+    const { pairs } = this.fittedLines.userData, lines = this.fittedLines.geometry.attributes.position, faces = this.fittedLines.children[0].geometry.attributes.position;
+    const a = new THREE.Vector3(), b = new THREE.Vector3(), d = new THREE.Vector3(), u = new THREE.Vector3(), v = new THREE.Vector3(), c = [...Array(8)].map(() => new THREE.Vector3());
+    const size = Math.max(0.2, this.size.height / 1.83);
+    let l = 0, f = 0;
+    const line = (p, q) => (lines.setXYZ(l++, p.x, p.y, p.z), lines.setXYZ(l++, q.x, q.y, q.z));
+    const face = (...four) => [0, 1, 2, 0, 2, 3].forEach((k) => faces.setXYZ(f++, four[k].x, four[k].y, four[k].z));
+    for (const [from, to] of pairs) {
+      a.setFromMatrixPosition(from.matrixWorld);
+      if (to.isBone) b.setFromMatrixPosition(to.matrixWorld);
+      else b.copy(to).applyMatrix4(from.matrixWorld);
+      d.subVectors(b, a);
+      const long = d.length(), wide = THREE.MathUtils.clamp(long * 0.085, 0.0035 * size, 0.0135 * size);
+      u.set(0, 0, 1).cross(d);
+      if (u.lengthSq() < 1e-4 * long * long) u.set(1, 0, 0).cross(d);
+      u.setLength(wide);
+      v.crossVectors(d, u).setLength(wide);
+      for (let k = 0; k < 4; k++) {
+        const x = k === 0 || k === 3 ? 1 : -1, y = k < 2 ? 1 : -1;
+        c[k].copy(a).addScaledVector(u, x).addScaledVector(v, y);
+        c[k + 4].copy(b).addScaledVector(u, x).addScaledVector(v, y);
+      }
+      for (let k = 0; k < 4; k++) {
+        const n = (k + 1) % 4;
+        line(c[k], c[n]), line(c[k + 4], c[n + 4]), line(c[k], c[k + 4]);
+        face(c[k], c[n], c[n + 4], c[k + 4]);
+      }
+      face(c[3], c[2], c[1], c[0]), face(c[4], c[5], c[6], c[7]);
+    }
+    lines.needsUpdate = faces.needsUpdate = true;
+  }
+
   setFitted(fitted) {
     this.fittedHolder.clear();
     this.fitted = fitted;
     if (this.fittedLines) {
       this.scene.remove(this.fittedLines);
       this.fittedLines.geometry.dispose();
+      this.fittedLines.children[0].geometry.dispose();
       this.fittedLines = null;
     }
     if (fitted) {
@@ -383,10 +417,31 @@ export class Viewer {
         while (p && p.isBone && !/^SKEL_/.test(p.name)) p = p.parent;
         if (p && p.isBone && p.name !== "SKEL_ROOT") pairs.push([p, b]);
       }
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(pairs.length * 6), 3));
-      this.fittedLines = new THREE.LineSegments(geo, lineMaterial(0xff7aa2, 0.95));
-      this.fittedLines.renderOrder = 5;
+      const toTip = new THREE.Matrix4();
+      fitted.root.updateMatrixWorld(true);
+      const head = fitted.bones.get("SKEL_Head"), crown = new THREE.Vector3().setFromMatrixPosition(head.matrixWorld);
+      crown.y += 0.075 * Math.min(2, fitted.height);
+      pairs.push([head, head.worldToLocal(crown)]);
+      // The tail, ears and hair: from joint to joint, and from the last one to the tip.
+      for (const { def, tip } of (fitted.parts || new Map()).values()) {
+        const chain = def.bones.map((n) => fitted.bones.get(n));
+        chain.forEach((c, i) => pairs.push([c, chain[i + 1] || tip.clone().applyMatrix4(toTip.copy(c.matrixWorld).invert().multiply(fitted.root.matrixWorld))]));
+      }
+      const geometry = (points) => new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(new Float32Array(points * 3), 3));
+      this.fittedLines = new THREE.LineSegments(geometry(pairs.length * 24), new THREE.LineBasicMaterial({ color: 0x0a1a22, transparent: true }));
+      this.fittedLines.renderOrder = 6;
+      const shape = geometry(pairs.length * 36), colors = new Float32Array(pairs.length * 108), color = new THREE.Color();
+      pairs.forEach(([b], i) => {
+        // White for the trunk and the fingers, yellow for arms and legs, green for shoulders, feet and the parts that sway.
+        color.set(/^SKEL_[LR]_(UpperArm|Forearm|Thigh|Calf)$/.test(b.name) ? 0xf3e36b : /^SKEL_([LR]_(Clavicle|Foot|Toe)|Head)/.test(b.name) || !/^SKEL_/.test(b.name) ? 0x6fe3b4 : 0xf1f6f8);
+        for (let k = 0; k < 36; k++) color.toArray(colors, (i * 36 + k) * 3);
+      });
+      shape.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+      const fill = new THREE.Mesh(shape, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide, transparent: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
+      fill.renderOrder = 5;
+      fill.frustumCulled = false;
+      fill.onBeforeRender = (renderer) => renderer.clearDepth(); // over the body, but in the right order among themselves
+      this.fittedLines.add(fill);
       this.fittedLines.userData.pairs = pairs;
       this.fittedLines.frustumCulled = false;
       this.scene.add(this.fittedLines);
@@ -429,8 +484,8 @@ export class Viewer {
       l.scale.multiplyScalar(k);
       g.add(m, l);
     };
-    mark(height, 0xff7aa2, `${height.toFixed(2)} m`, 0.03);
-    if (both) mark(this.targetHeight, 0x7fd8d0, `game ${this.targetHeight.toFixed(2)} m`, -0.03);
+    mark(height, 0x5cd6f7, `${height.toFixed(2)} m`, 0.03);
+    if (both) mark(this.targetHeight, 0x74e5bc, `game ${this.targetHeight.toFixed(2)} m`, -0.03);
     g.position.y = this.floorY;
     this.scene.add(g);
     this.layout();
@@ -452,7 +507,7 @@ export class Viewer {
       pts.push(R.pos[p], R.pos[i]);
     });
     const geo = new THREE.BufferGeometry().setFromPoints(pts);
-    this.gameLines = new THREE.LineSegments(geo, lineMaterial(0x7fd8d0, 0.75));
+    this.gameLines = new THREE.LineSegments(geo, lineMaterial(0x74e5bc, 0.75));
     this.gameLines.renderOrder = 4;
     this.scene.add(this.gameLines);
     this.layout();
@@ -514,13 +569,7 @@ export class Viewer {
     }
     this.scene.updateMatrixWorld(true);
     if (this.fittedLines && this.fittedLines.visible) {
-      const attr = this.fittedLines.geometry.attributes.position;
-      const v = new THREE.Vector3();
-      this.fittedLines.userData.pairs.forEach(([a, b], i) => {
-        a.getWorldPosition(v).toArray(attr.array, i * 6);
-        b.getWorldPosition(v).toArray(attr.array, i * 6 + 3);
-      });
-      attr.needsUpdate = true;
+      this.placeBones();
     }
     const o = this.markBone.original;
     this.markOriginal.visible = !!o && this.originalHolder.visible;
