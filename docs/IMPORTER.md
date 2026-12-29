@@ -1,8 +1,8 @@
 # VicePeds Continued Importer: how to use it
 
 The importer puts your own character into the game and finds its tail, ears and hair for you. It is a desktop app for Windows, built on the
-importer of the original [VicePeds](https://github.com/FrosttysBots/VicePeds). **Moving parts are experimental:** the whole import is tested, but a character with a
-moving tail made with it hasn't been played in the game yet. Please open an issue and tell how yours goes.
+importer of the original [VicePeds](https://github.com/FrosttysBots/VicePeds). **Moving parts are experimental:** they have been played in the game with a test dummy, not yet with other people's
+models. Please open an issue and tell how yours goes.
 
 <p align="center"><img src="images/importer.png" width="820" alt="The importer with the blue dummy loaded: the model as it came at the left, fitted to the game's skeleton at the right"></p>
 
