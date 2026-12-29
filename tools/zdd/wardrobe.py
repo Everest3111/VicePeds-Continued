@@ -283,7 +283,10 @@ TOENAILS_F = ("3CAEDF7A", "9978F936", "70DAE552", "AA97ECE9", "312DF4E4")  # the
 # swapping them didn't clear the police's face icon. They get a real hat or shades kit as parent instead, whose every
 # variant draws the invisible piece. No outfit file of the 2,715 names these four, and all their items are hidden ones.
 HEADWEAR = re.compile(r"^(?:player_story000_0[01]_|s0[01]_|cs_jason_|cs_lucia_)?(hat|shades|specs|helmet)[a-z]*_[mf]r1_")
-EMPTY_HEADWEAR = {"jason": {"hat": "33B17E0C", "shades": "60891A20", "specs": "34CE0A40", "helmet": "7B9A3593"},
+# Jason's empty hat was the cowboy hat 33B17E0C, which lies about at a yard sale and at the mini golf: now a bucket hat with one item, which
+# moves to its like.
+SPARE_HAT = ("40A5034B", "A43551DE", "74106A21")
+EMPTY_HEADWEAR = {"jason": {"hat": "40A5034B", "shades": "60891A20", "specs": "34CE0A40", "helmet": "7B9A3593"},
                   "lucia": {"hat": "5A07C772", "shades": "96C46F16", "specs": "73884CE0", "helmet": "72DBE866", "cycle": "0B06EDC2", "race": "E60B26EF"}}
 # Helmets keep what the police may go by: the slot, HEAD, and where there is an unused kit of it the type (2A8CDB1D). Headbands, pirate
 # bandanas and headphones have no unused kit at all, so they stay as they are.
@@ -463,6 +466,9 @@ def hide_target(xml_text, kits_json, shared, carrier=CARRIER, target="jason", mi
         if tuple(one) not in own_lists:
             others |= set(one)
     hidden = []
+    if target == "jason" and recs[SPARE_HAT[1]][1] == SPARE_HAT[0]:
+        reparent(SPARE_HAT[1], SPARE_HAT[0], SPARE_HAT[2])
+        recs[SPARE_HAT[1]] = (recs[SPARE_HAT[1]][0], SPARE_HAT[2])
     for kid, (line, parent) in recs.items():
         if line is None or parent in ("00000000", nothing) or kid in names or kid in shared:
             continue

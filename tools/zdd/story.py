@@ -4,6 +4,7 @@ items instead: what is worn on the legs an item that draws the carrier, what els
 file changes, so nobody else does. Sizes stay the same."""
 import re
 import wardrobe
+from things import FIRST, NAMED, THINGS
 
 LEGS = re.compile(r"^(?:player_story000_00_|s00_)?(?:pants|shorts|skirt|basebottoms|dress|shirtdress|fullbody|swimsuit|undies|lingeriebodysuit|bodysuit)[a-z]*_f[rb]1_|^cs_lucia_legacypedcs")
 COVER = re.compile(r"^cs_lucia_legacyheadcs|^(?:piercings|headphones)|^cs_[a-z]+_(?:tanktop|tshirt|shirt(?!dress)|jacket|hoodie|sweatshirt|necklace|bra|shoes|boots)|^s01_watch")
@@ -132,6 +133,7 @@ def menu(data, defaults=b"", catalog=b""):
     # Jason's underwear 41BC0FED, so a pair of somebody's basketball shorts went over it, and he wore them as "Underwear"
     #. What the menus offer stays the last place for a copy the lead cannot do without, as before.
     HELD.clear()
+    HELD.update(NAMED)
     HELD.update((worn_sets(defaults) | set(array.array("I", catalog[:len(catalog) // 4 * 4]))) - MENU)
 
 
@@ -790,6 +792,112 @@ def mannequins(text, game, taken, names, target="lucia"):
     if other:
         print(f"  mannequins: {len(other)} items in another colour, their own have no room: {other}")
     return ONE.join([head, *parts]), len(dolls), given, lack
+
+
+THING = '<Item type="_0x1B5AB63D">'
+
+
+def thing_rows(settings):
+    """kit_settings.zmt's table of clothes that lie about, as [(where its part begins, thing, item, variant)] for those of things.THINGS."""
+    out, at = [], settings.find(THING)
+    while at != -1:
+        end = settings.find("</Item>", at)
+        m = re.search(r"<_0xBFAFA398>0x([0-9A-Fa-f]{8})<", settings[at:end])
+        item = re.search(r"<_0x65121749>0x([0-9A-Fa-f]{8})<", settings[at:end])
+        how = re.search(r"<_0x3EADDCD7>([^<]*)<", settings[at:end])
+        if m and item and int(m[1], 16) in THINGS:
+            out.append((at + item.start(1), int(m[1], 16), item[1].upper(), how[1]))
+        at = settings.find(THING, end)
+    return out
+
+
+def things(text, game, settings, settings_game, taken, names):
+    """Clothes also lie about: shoes on a yard sale's table, a cap in a chest, a hat in a mission. The game makes those things from the same
+    list, and of what is hidden on the leads it made none: the yard sale's script waited for them forever (seen in game 2026-12-29). The
+    table of things names an item for each, so it gets the game's own record of it under another id, as mannequins() does it. Where no
+    entry is free: the same garment in another colour, else another cut. TEXT, GAME: the list now and as the game has it; SETTINGS: vicerpf's reading of
+    kit_settings.zmt, now and as the game has it. Returns both, the copies, the stand-ins and what stays hidden."""
+    def spans(lines):
+        out, first = {}, None
+        for i, line in enumerate(lines):
+            if line == '        <Item type="_0xF795E8BA">':
+                first = i
+            elif first is not None and line == "        </Item>":
+                m = re.fullmatch(r"\s*<_0x65121749>0x([0-9A-Fa-f]{8})</_0x65121749>", lines[first + 1])
+                if m:
+                    out[m[1].upper()] = (first, i)
+                first = None
+        return out
+    old, new = game.split("\n"), text.split("\n")
+    was, now = wardrobe.records(old)[0], wardrobe.records(new)[0]
+    at, here = spans(old), spans(new)
+    rows, first = thing_rows(settings), thing_rows(settings_game)
+    if [(r[1], r[3]) for r in rows] != [(r[1], r[3]) for r in first]:
+        raise ValueError("the table of things is not laid out as expected")
+
+    def chain(recs, k):
+        out = []
+        while k in recs and k not in out:
+            out.append(k)
+            k = recs[k][1]
+        return out
+    base = lambda k: next((names[x] for x in chain(was, k) if x in names), "")  # noqa: E731
+    asis = {}
+
+    def whole(k):  # the item and all it hangs on as in the game
+        if k not in asis:
+            asis[k] = k in at and k in here and new[here[k][0]:here[k][1]] == old[at[k][0]:at[k][1]] and (was[k][1] not in at or whole(was[k][1]))
+        return asis[k]
+    like = lambda k, a: k in here and new[here[k][0] + 2:here[k][1]] == old[at[a][0] + 2:at[a][1]]  # noqa: E731
+    shape = lambda lines, s: tuple(re.sub(r">[^<]*<", "><", x) for x in lines[s[0]:s[1] + 1])  # noqa: E731
+    kits = lambda k: {m[1] for x in old[at[k][0]:at[k][1]] if (m := re.search(r"<_0x3EADDCD7>([^<]*)<", x))} if k in at else set()  # noqa: E731
+    drawn = lambda k: set().union(*(kits(x) for x in chain(was, k)))  # noqa: E731
+    need, where = {}, {}
+    for (i, thing, item, how), (_, _, own, _) in zip(rows, first):
+        if own in at and not whole(own):
+            need.setdefault(own, set()).add(how)
+            where.setdefault(own, []).append((i, item))
+    worn = {m[2] for part in (game, text) for p in part.split(ONE)[1:] for m in PAIR.finditer(p)}
+    parents = {p for _, p in was.values()} | {p for _, p in now.values()}
+    used = {own for _, _, own, _ in first} | {item for _, _, item, _ in rows}
+    spare, want = {}, {shape(old, at[k]) for k in need}
+    for k in sorted(here):
+        if k not in was or k in names or k in worn or k in parents or k in used or int(k, 16) in taken or int(k, 16) in MENU or int(k, 16) in HELD \
+                or was[k][1] == "00000000":
+            continue
+        n = base(k)
+        rank = 0 if re.match(r"cs_(?!lucia|jason)", n) else 1 if not whole(k) else 3 if unused(n) else None
+        if rank is not None and (s := shape(new, here[k])) in want:
+            spare.setdefault(s, []).append((rank, k))
+    for room in spare.values():
+        room.sort(reverse=True)
+    given, other, lack = {}, {}, []
+    early = {own for _, thing, own, _ in first if thing in FIRST}
+    for k in sorted(need, key=lambda x: (x not in early, x)):
+        before = {item for _, item in where[k]}
+        if len(before) == 1 and k not in before and like(next(iter(before)), k) and whole(was[k][1]):
+            given[k] = before.pop()  # the other lead's build made it
+        elif whole(was[k][1]) and spare.get(shape(old, at[k])):
+            copy = given[k] = spare[shape(old, at[k])].pop()[1]
+            (a, b), (c, _) = at[k], here[copy]
+            for i in range(2, b - a + 1):  # all but the id
+                new[c + i] = old[a + i]
+    for k in sorted(need.keys() - given.keys()):
+        n = base(k)
+        fits = lambda x: x not in names and x not in given.values() and whole(x) and need[k] - {"Base"} <= drawn(x)  # noqa: E731
+        twin = [x for x in sorted(given) if was[x][1] == was[k][1] and need[k] - {"Base"} <= drawn(x)]
+        twin = [given[x] for x in twin] or [x for x in sorted(at) if was[x][1] == was[k][1] and fits(x)]
+        for cut in (r"(_[mf]r1_\d+).*", r"(_[mf]r1_).*"):
+            if not twin and "_" in n:
+                word = re.sub(cut, r"\1", n)
+                twin = [x for x in sorted(at) if base(x).startswith(word) and fits(x)]
+        if twin:
+            other[k] = twin[0]
+        else:
+            lack.append(k)
+    for i, item in sorted((x for k in need for x in ((w, given.get(k) or other.get(k)) for w, _ in where[k]) if x[1]), reverse=True):
+        settings = settings[:i] + item + settings[i + 8:]
+    return "\n".join(new), settings, given, other, lack
 
 
 UNDER, TROUSERS, PANTS = "4E347DC1", "1D4C528A", "768BC00A"  # the slots of underwear bottoms (leggings), of trousers and of underpants

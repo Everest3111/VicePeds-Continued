@@ -56,6 +56,18 @@ CATALOG = "pack/story000/story000.rpf/data/itemdatabase/catalog_sp.rpf/catalog_s
 FACE = ("_eyes", "_eyecap", "lashes", "brows", "beard", "hair", "piercing")
 
 
+SETTINGS = "packs.rpf/packs/base/data/kit_settings.zmt"
+
+
+def kit_settings(v, mod):
+    """vicerpf's reading of kit_settings.zmt: now (the other lead's build may have changed it) and as the game has it."""
+    with tempfile.TemporaryDirectory() as tmp:
+        v.run("convert", "-o", tmp, SETTINGS)
+        game = open(next(os.path.join(at, f) for at, _, fs in os.walk(tmp) for f in fs), encoding="utf-8").read()
+    done = os.path.join(mod, *SETTINGS.split("/")) + ".xml"
+    return (open(done, encoding="utf-8").read() if os.path.isfile(done) else game), game
+
+
 class Vicerpf:
     def __init__(self, exe, game):
         self.exe, self.game = exe, game
@@ -328,6 +340,8 @@ def main():
             taken = story.named_ids(folder)  # for story.mannequins
             story.menu(v.run("cat", "data.rpf/data/dynamic_art/shop_swatches.zmt"), v.run("cat", "packs.rpf/packs/base/data/kit_settings.zmt"),
                        v.run("cat", CATALOG))  # never overwritten
+            settings, settings_game = kit_settings(v, a.mod)  # the clothes that lie about: story.things()
+            story.HELD.update(int(item, 16) for s in (settings, settings_game) for _, _, item, _ in story.thing_rows(s))
             shared = wardrobe.shared_kits(folder, wardrobe.records(text.split("\n"))[0], own=dress["own"])
             if a.hide_target and dress.get("blank_refs"):  # what its own outfit file draws that no hide list reaches
                 own_path = next((os.path.join(at, dress["own"]) for at, _, files in os.walk(folder) if dress["own"] in files), None)
@@ -433,6 +447,11 @@ def main():
                 print(f"  without trousers the character is drawn by {' and by '.join(pieces)}")
             text, dolls, given, lack = story.mannequins(text, game_text, taken, wardrobe.piece_names(a.kits), a.target)
             print(f"  mannequins: {dolls} outfits, {len(given)} items of theirs kept as in the game; no room for {len(lack)}: {lack}")
+            text, settings, copies, stand, lack = story.things(text, game_text, settings, settings_game, taken, wardrobe.piece_names(a.kits))
+            dest = os.path.join(a.mod, *SETTINGS.split("/")) + ".xml"
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            open(dest, "w", encoding="utf-8", newline="\n").write(settings)
+            print(f"  things that lie about: {len(copies)} items as in the game, {len(stand)} in another colour or cut, {len(lack)} stay hidden: {lack}")
         os.makedirs(os.path.dirname(out), exist_ok=True)
         open(out, "w", encoding="utf-8", newline="\n").write(text)
         print(f"wardrobe: {len(changed)} trousers and shorts items now draw the carrier ({os.path.relpath(out, a.mod)})")
