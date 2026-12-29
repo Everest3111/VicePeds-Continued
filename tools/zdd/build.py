@@ -319,7 +319,17 @@ def main():
             levels[level] = reduce.fit(body, hair, most, writer.Character, head)
             if levels[level] is ch:  # never the source itself: the other levels are made from it
                 levels[level] = reduce.weld(ch, writer.Character)
-    # VP-IMPORT patch: restored carrier write removed in 268ab25; make.py/install.py still read it from --mod.
+    if a.into == "head":  # its face data files are made for one vertex count
+        ch = levels["+hi"]
+        levels = dict.fromkeys(levels, ch)
+    for level, c in levels.items():
+        print(f"  {level or 'base'}: {len(c.positions):,} points, {len(c.triangles):,} triangles")
+        for have, most, unit in ((len(c.positions), 32766, "points"), (len(c.triangles), 65025, "triangles"), (len(c.bones), MOST_BONES, "bones")):
+            if have > most:  # the most in any of the game's own character parts (NOTES.md, size test)
+                raise SystemExit(f"The character has {have:,} {unit}, and the game's own characters stop at {most:,}. Try a simpler version of the model.")
+    tall = [p[2] for p in levels["+hi"].positions]
+    # a giant fills the screen from further away, so it keeps its better levels for longer
+    stretch = min(max((max(tall) - min(tall)) / solid_body.JASON, 1.0), 8.0) if a.glb else 1.0
     entries = {(e["name"], e["type"]): e for e in v.entries() if e.get("name")}
     out_dir = os.path.join(a.mod, *ARCHIVE.split("/"))
     os.makedirs(out_dir, exist_ok=True)
@@ -342,9 +352,6 @@ def main():
     heads = [n for (n, ty) in entries if ty == "zdd" and any(n in (st, st + "+hi", st + "+lo") for st in stems)]
     if len(heads) != 3 * len(stems):
         raise SystemExit(f"the {a.into}' files are not all in the archive: found {heads}")
-    tall = [p[2] for p in levels["+hi"].positions]
-    # a giant fills the screen from further away, so it keeps its better levels for longer
-    stretch = min(max((max(tall) - min(tall)) / solid_body.JASON, 1.0), 8.0) if a.glb else 1.0
     for name in sorted(heads):
         source = name.replace(stems[0], template) if a.into == "jeans" else name
         e = entries[(source, "zdd")]
@@ -360,7 +367,67 @@ def main():
         print(f"{name}.zdd:")
         virtual, physical = writer.write_part(data, e["virtual"], levels[name[-3:] if name[-3:] in levels else ""],
                                               log=lambda s: print("  " + s.strip()), stretch=stretch)
+        if a.eye_probe:
+            virtual = eye_probe.patch_model(virtual)
+        elif a.paired_eye_probe or a.combined_eye_probe:
+            virtual = eye_probe.patch_pair(virtual)
         put(name, "zdd", virtual, physical)
+    if a.catalogue_eye_probe:
+        entry = eye_probe.CATALOGUE
+        data = eye_probe.patch_catalogue(v.run("cat", entry))
+        out = os.path.join(a.mod, *entry.split("/"))
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        with open(out, "wb") as f:
+            f.write(data)
+    if a.eye_probe or a.combined_eye_probe:
+        out = os.path.join(a.mod, *KITS_ENTRY.split("/")) + ".xml"
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        with open(out, "wb") as f:
+            f.write(kit_xml)
+    if a.streamed_eye_probe or a.combined_eye_probe:
+        entry = eye_probe.JASON_KIT
+        colour = eye_probe.DIAL if a.combined_eye_probe else eye_probe.WATCH
+        data = eye_probe.patch_streamed(v.run("cat", entry), colour)
+        out = os.path.join(a.mod, *entry.split("/"))
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        with open(out, "wb") as f:
+            f.write(data)
+    # the head's face data, one file per level of detail
+    for suffix in (("", "_lod", "_lod2", "_lod3") if a.into == "head" else ()):
+        name = t["head"] + suffix
+        if (name, "zfid") not in entries:
+            raise SystemExit(f"{name}.zfid is not in the archive")
+        virtual, physical = writer.write_zfid(v.cat(f"{name}.zfid"), len(ch.positions))
+        put(name, "zfid", virtual, physical)
+    # the pieces that would float around the new body
+    if a.all_pants is None:
+        a.all_pants = a.into == "jeans"
+    if a.hide_target is None:
+        a.hide_target = a.all_pants and bool(a.glb)
+    if a.hide_target and not a.all_pants:
+        raise SystemExit("--hide-target needs --into jeans and --all-pants")
+    if a.hide_face or a.hide_clothes or a.hide_target:
+        blank = writer.blank_character(ch.bones[0])
+        hidden = skipped = 0
+        for (name, ty), e in sorted(entries.items()):
+            if ty != "zdd" or not name.startswith(t["prefix"] + "_") or name in heads:
+                continue
+            face = any(k in name[len(t["prefix"]):] for k in FACE)
+            # pieces without cull regions, which no hide list reaches
+            # and the head itself, with its eyes and distance versions: its eyelids and mouth have no region either (seen
+            # in game 2026-12-19). Only the target has these pieces.
+            bare = a.hide_target and (any(k in name for k in ("_eyecap", "lashes", "brows")) or name.startswith(t["head"]))
+            if not (bare or (face and a.hide_face) or (not face and a.hide_clothes)):
+                continue
+            try:
+                virtual, physical = writer.write_part(v.cat(f"{name}.zdd"), e["virtual"], blank, log=lambda s: None, every_geometry=True)
+            except ValueError as err:
+                print(f"  {name}.zdd: left as it is ({err})")
+                skipped += 1
+                continue
+            put(name, "zdd", virtual, physical)
+            hidden += 1
+        print(f"hidden pieces: {hidden}; left as they are: {skipped}")
     if a.all_pants:
         if a.into != "jeans":
             raise SystemExit("--all-pants needs --into jeans")
