@@ -14,7 +14,7 @@ Take-Two Interactive. This project isn't connected to them or endorsed by them.
 | [vicerpf](https://github.com/0x000NULL/vicerpf) by Ethan Aldrich | `vicerpf.exe`, `vicerpf_mods.dll` and the reader inside `CustomCharacters.exe`, **changed** by [patches/](patches) | MIT |
 | forge9, bcpack-rs, MinHook | inside vicerpf, see below | MIT, MIT, BSD 2-Clause |
 | [MinHook](https://github.com/TsudaKageyu/minhook) v1.3.3 | `VicePeds.asi` (the phone fix in `plugin/src/lead.cpp`); its licence is below | BSD 2-Clause |
-| [Kerosene](https://github.com/ACDevkit/Kerosene) addon API header, by NaVAWU, Kyuhl and the Kerosene contributors, two comments reworded | `plugin/src/kerosene_addon.h`, for the page in Kerosene's menu; Kerosene itself isn't needed | MIT, [licenses/Kerosene-LICENSE.txt](licenses/Kerosene-LICENSE.txt) |
+| [Kerosene](https://github.com/ACDevkit/Kerosene) addon API header, by NaVAWU, Kyuhl and the Kerosene contributors, two comments reworded | `plugin/src/kerosene_addon.h`, for the page in Kerosene's menu; Kerosene itself isn't needed. `plugin/src/swap.cpp` carries your way of fighting over to a new body as its `asplayer.cpp` does | MIT, [licenses/Kerosene-LICENSE.txt](licenses/Kerosene-LICENSE.txt) |
 | The Rust crates in those programs | see [licenses/rust-crates.txt](licenses/rust-crates.txt) | each its own |
 | [ViceViewerVI](https://github.com/rpfexplorer/ViceViewerVI) | part of the name list `tools/data/names.txt` | MIT |
 | [three.js](https://threejs.org) and the fflate it carries | the importer's 3D view and model readers | MIT |

@@ -13,6 +13,7 @@
 
 <p align="center">
   <a href="../../releases/latest"><img src="docs/images/badge-release.svg" alt="Release: v1.1.0"></a>
+  <a href="../../releases/tag/v1.1.1-rc1"><img src="docs/images/badge-prerelease.svg" alt="Pre-release: v1.1.1-rc1"></a>
 </p>
 
 ![The menu in the game: Custom Characters, with the blue dummy in the preview](docs/images/menu-blue-dummy.jpg)
@@ -23,7 +24,8 @@
 > **This is a fork.** VicePeds is made by [FrosttysBots](https://github.com/FrosttysBots/VicePeds), who has no time for it any more and
 > asked for somebody to go on with it. This one starts from version 1.0.6. What is different is under [New in this fork](#new-in-this-fork).
 >
-> **1.1.0 is the first full release.** Get it under [Releases](../../releases/latest). If something is wrong,
+> **1.1.0 is the first full release.** Get it under [Releases](../../releases/latest). The next update is there to try as a
+> [pre-release, 1.1.1-rc1](../../releases/tag/v1.1.1-rc1). If something is wrong,
 > [open an issue](../../issues). The original's last version is [1.0.6](https://github.com/FrosttysBots/VicePeds/releases/latest).
 >
 > The files keep their names (`VicePeds.asi` and so on), so it goes over the original and you never have both.
@@ -52,7 +54,7 @@ stays stiff.
 | Playing in Jason's or Lucia's place | Your character stays in every outfit. The real one no longer comes back asleep, in the shower or in sportswear |
 | Shops and wardrobes | They work again. What you buy doesn't show on the character |
 | Missions and random events | They no longer get stuck because clothes that lie about were missing |
-| After an autosave | You are changed back to your character by itself |
+| Autosaves | You are changed back to your character after one. Or stay who you are and skip it |
 | Sharper characters | Up to 44,000 triangles instead of 24,000, and full 2048 x 2048 images |
 | Wide or heavy characters | They no longer get stuck in doors, cars and on steps |
 | The importer | Finds a tail, ears and hair, brings two dummies to build on, and shows how far an install is |
@@ -233,7 +235,15 @@ you won't shoot or switch weapons. Turn it off in **Settings › Use the mouse**
 - **Surprise me** picks someone at random. **Recent** and **My list** keep the ones you like.
 - **Back to my own character** undoes it all.
 - **Movement** changes your walking speed and jump height.
+- **Settings › When the game autosaves** (from 1.1.1-rc1) is for when you play as someone else. A save has to be made as your own Jason or Lucia, so the
+  mod switches you to them for a moment and back again, at most once in 5 minutes (`autosave_minutes` in `VicePeds.ini`).
+  **Stay, skip the save** leaves you alone, but then nothing is autosaved until you are your own character again. Missions can still switch you back for their own saves.
+- **Settings › Notifications (Save warnings etc)**: off shows no messages from the mod, for clean recordings.
 - **Settings** has the look of the menu, 13 colors, the keys, the preview, and the camera for very tall or small characters.
+
+> **Don't save from the pause menu while you play as someone else.** Use **Back to my own character** first. The mod can't hold that save
+> back, and it doesn't record whether you were Jason or Lucia, so it can load as the wrong one. A character in Jason's or Lucia's place is
+> fine: you are still Jason or Lucia then.
 
 | Fullscreen style, choosing a color | Window style |
 | --- | --- |
