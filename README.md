@@ -61,9 +61,6 @@ stays stiff.
 
 **Coming from an older version?** Install or save your character once more with the new importer to get the fixes.
 
-**Not solved:** changing back after an OStimGTA animation (#5), Microsoft Defender removing the original's download (#9), and some characters
-the game refuses (#11). The numbers are reports on the [original's issues page](https://github.com/FrosttysBots/VicePeds/issues).
-
 ---
 
 ## Installation
