@@ -103,6 +103,13 @@ void tick(bool changed) {
     g_changed = true;
 }
 
+uint32_t real() {
+    const bool was = g_changed.exchange(false);  // the detour passes the game's answer through
+    const uint32_t lead = static_cast<uint32_t>(vh::invoke<int>(kNative, PLAYER::GET_PLAYER_INDEX()));
+    g_changed = was;
+    return lead;
+}
+
 uint32_t noted() { return g_lead.load(); }
 
 bool covers() { return g_target != nullptr && g_lead.load() != 0; }

@@ -11,6 +11,8 @@ constexpr uint32_t kJason = 0x072B3FF4, kLucia = 0xD058819F;  // VI_GET_PLAYER_C
 int whoOf(uint32_t lead);
 // The menu's names: "Jason", "Lucia".
 const char* name(int who);
+// The lead you are, or were before a change, for a message: "Jason", "Lucia", or "Jason or Lucia" when the game hasn't said yet.
+const char* own();
 
 // Every frame, after lead::tick. MENU_OPEN: the F3 menu has the keys.
 // Also keeps the game's character switch from starting in a ped a swap made (the switch crashes the game there): the

@@ -16,6 +16,8 @@ bool install();
 void tick(bool changed);
 // The lead the player was last seen as in their own ped (Jason 0x072B3FF4, Lucia 0xD058819F), 0 before that.
 uint32_t noted();
+// The game's own answer now for the player's ped, 0 for one without a lead (a ped a swap made).
+uint32_t real();
 // True when the native answers for a changed player (installed, and a lead noted).
 bool covers();
 // Before the plugin is unloaded (a reload) or the game exits.

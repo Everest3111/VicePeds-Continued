@@ -6,6 +6,7 @@
 #include <string>
 
 #include "natives.h"
+#include "places.h"
 #include "swap.h"
 #include "util.h"
 
@@ -30,8 +31,11 @@ bool g_holding = false;  // this plugin holds the game's saves now
 ULONGLONG g_triedAt = 0; // when going back was last tried for the saves waiting now
 bool g_told = false;     // told to get out of the vehicle while they wait
 
-// after the free-roam autosave, back to the character you were ([menu] return_after_save=1).
-bool g_return = false;
+// after the free-roam autosave, back to the character you were (OnAutosave::Return).
+OnAutosave g_on = OnAutosave::Return;
+int g_minutes = 5;            // (saves.h, setMinutesBetween)
+ULONGLONG g_switchedAt = 0;   // the last switch for an autosave
+bool g_toldSkip = false;  // told that an autosave was skipped, once for each time as somebody else
 uint64_t g_returnKey = 0;
 std::string g_returnName;
 ULONGLONG g_returnFrom = 0, g_quietSince = 0;
@@ -97,7 +101,12 @@ bool busy() {
            MISC::_GET_STATUS_OF_SAVEGAME_OPERATION(1) == 1;
 }
 
-void setReturn(bool on) { g_return = on; }
+void setOnAutosave(OnAutosave what) {
+    g_on = what;
+    if (what != OnAutosave::Return) g_returnKey = 0;
+}
+OnAutosave onAutosave() { return g_on; }
+void setMinutesBetween(int minutes) { g_minutes = minutes < 0 ? 0 : minutes > 60 ? 60 : minutes; }
 void cancelReturn() { g_returnKey = 0; }
 
 void holdNow() {
@@ -109,7 +118,10 @@ void tick() {
     if (!g_looked) look();
     if (!g_hold) return;
     returnTick();
-    if (!swap::hasOwn()) return release();  // yourself (or a swap that didn't happen): the saves go
+    if (!swap::hasOwn()) {  // yourself (or a swap that didn't happen): the saves go
+        g_toldSkip = false;
+        return release();
+    }
     const bool changed = swap::isChanged();
     if (!changed && PLAYER::PLAYER_PED_ID().valid()) {
         // The game moved you into a character of its own (a mission's switch, a load). An autosave that waited is
@@ -121,15 +133,34 @@ void tick() {
         }
         return release();
     }
-    const uint32_t waiting = hold();
+    uint32_t waiting = hold();
     if (waiting == kCantHold) return;
+    if (changed && swap::noWayBack()) {  // told already (swap.cpp): a save made now would have no lead
+        if (g_drop && (waiting & kAutosave)) {
+            g_drop(kAutosave);
+            logLine("VicePeds: saves: an autosave was skipped: your own character is gone, and a save made now would load as the wrong one");
+        }
+        return;
+    }
+    if (changed && g_on == OnAutosave::Return && g_drop && waiting == kAutosave && tooSoon(GetTickCount64(), g_switchedAt, g_minutes)) {
+        g_drop(kAutosave);
+        waiting = 0;
+        logLine("VicePeds: saves: an autosave was skipped: the last switch for one was only a moment ago (autosave_minutes in VicePeds.ini)");
+    }
+    if (changed && g_on == OnAutosave::Skip && g_drop && (waiting & kAutosave)) {
+        g_drop(kAutosave);
+        waiting &= ~kAutosave;
+        logLine("VicePeds: saves: an autosave was skipped, you stay who you are (Settings); the game asks again later");
+        if (!g_toldSkip) notice("Autosave skipped. (F3 > Settings to turn back on)");
+        g_toldSkip = true;
+    }
     if (!waiting) {
         g_triedAt = 0, g_told = false;
         return;
     }
     if (!changed) return;  // no player this frame: nothing to go back from yet
     if (swap::inVehicle()) {  // a swap doesn't go back from a seat: the saves wait until you get out
-        if (!g_told) notifyf("The game wants to save: get out of the vehicle and it saves, as your own character");
+        if (!g_told) notice("Game wants to save. Please exit the vehicle first.");
         g_told = true;
         return;
     }
@@ -140,9 +171,11 @@ void tick() {
     logLine("VicePeds: saves: the game wants to save: going back to your own character for it");
     const uint64_t was = swap::currentModelKey();
     const std::string name = swap::lastName();
-    if (swap::backToOwn()) {
-        notifyf("The game is saving: you are your own character again");
-        if (g_return && waiting == kAutosave && was == swap::lastKey())
+    if (swap::backToOwn(true)) {
+        const bool again = g_on == OnAutosave::Return && waiting == kAutosave;  // you become them again after it
+        notifyf("Game is saving. Switching back to %s%s.", places::own(), again ? " momentarily" : "");
+        if (waiting & kAutosave) g_switchedAt = now;
+        if (g_on == OnAutosave::Return && waiting == kAutosave && was == swap::lastKey())
             g_returnKey = was, g_returnName = name, g_returnFrom = now, g_quietSince = 0;
     }
 }

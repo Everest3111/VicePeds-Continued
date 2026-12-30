@@ -21,7 +21,7 @@ void forgetGone() {
 
 bool spawn(uint64_t modelKey, const char* name, float height) {
     const Ped me = PLAYER::PLAYER_PED_ID();
-    if (!me.valid()) return notifyf("Wait until you are in control"), false;
+    if (!me.valid()) return notifyf("Wait until you're in control."), false;
     forgetGone();
     if (g_out.size() >= kMost) return notifyf("%d are out already: remove them first", static_cast<int>(kMost)), false;
     Vector3 at = ENTITY::GET_ENTITY_COORDS(me, FALSE);

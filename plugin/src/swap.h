@@ -9,9 +9,18 @@ namespace swap {
 // Reads back the peds of a change made before a plugin reload (Insert).
 void recall();
 // Becomes a new ped of MODELKEY. NAME is for messages. Notifies the player either way.
-bool changeTo(uint64_t modelKey, const char* name);
+// QUIET: only the log hears that it went well.
+bool changeTo(uint64_t modelKey, const char* name, bool quiet = false);
+// The same character once more in a new body, without a word: for one the game has put other clothes on.
+bool renew();
+// The character you are gets no helmet from the game on a motorbike, and so none taken off either. Your own character is left as it is.
+void noHelmet();
+// How often the player was given a new body. A body's handle may stay the same from one to the next.
+int bodies();
 // Back to the character the player had before the first change.
-bool backToOwn();
+bool backToOwn(bool quiet = false);
+// True once going back found nobody to go back to: only a load brings the lead back, and nothing may be saved until then.
+bool noWayBack();
 // True while the player is a changed model (and the game hasn't replaced the ped since).
 bool isChanged();
 // True from a change until VicePeds lets go of the own character it parked: the player is (or was, until the game
@@ -29,6 +38,9 @@ void tidy();
 uint64_t lastKey();
 const char* lastName();
 void ownCar();
+// Every frame. Someone built very differently may have their feet in the ground where the last one stood: who drops through it right after a
+// change is put back, a metre higher.
+void catchFall();
 // every frame. The game seats a character it doesn't know as a passenger: with the wheel free, move behind it.
 void driverSeat();
 // The 64-bit model key of the player's ped now.

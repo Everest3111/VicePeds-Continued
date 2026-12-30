@@ -7,8 +7,20 @@
 
 namespace saves {
 
-// whether to become the character again after the autosave, and to drop that plan.
-void setReturn(bool on);
+// What happens when the free-roam autosave comes while you are another character ([menu] on_autosave):
+// Return: your own character for the save, then the other one again. Skip: you stay, and that save is not made (the game
+// asks again after 5 minutes or 500 m).
+// The story's own saves always take you back: Skip doesn't touch them.
+enum class OnAutosave { Return, Skip };
+void setOnAutosave(OnAutosave what);
+OnAutosave onAutosave();
+// With Return: the game asks as often as once a minute on the road. After a switch for an autosave the next ones within this many minutes
+// are skipped, and you stay who you are ([menu] autosave_minutes, 0: none is).
+void setMinutesBetween(int minutes);
+// LAST: when the last switch was, 0 none yet.
+constexpr bool tooSoon(unsigned long long now, unsigned long long last, int minutes) { return last && minutes > 0 && now - last < minutes * 60000ull; }
+static_assert(!tooSoon(1000, 0, 5) && tooSoon(300999, 1000, 5) && !tooSoon(301000, 1000, 5) && !tooSoon(1001, 1000, 0) && tooSoon(900999, 1000, 15));
+// drops the plan to become the character again.
 void cancelReturn();
 
 // Every frame, after places::tick.

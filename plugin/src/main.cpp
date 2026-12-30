@@ -117,6 +117,7 @@ bool g_animate = true;    // the menu glides and fades (it is painted again only
 bool g_mouseOn = true;    // point, click and scroll in the menu with the mouse
 std::atomic<bool> g_keyboardOn{true};  // [keys] keyboard=0 leaves only the pad, the mouse and Kerosene's menu
 bool g_keepClean = true;  // [menu] keep_clean=1: no dirt, blood, sweat or wetness on a character of your own
+bool g_sounds = true;     // [menu] sounds=1: the menu's sounds, when mods\VicePeds\sounds has them
 bool g_closeOnPick = true;  // the menu closes once you become someone
 bool g_picked = false;      // an action just made you someone: the menu may close
 
@@ -151,6 +152,16 @@ const char* kDefaultIni =
     "animate=1\r\n"
     "; welcome: 1 shows the mod's name and the menu key when you load into the game, 0 doesn't\r\n"
     "welcome=1\r\n"
+    "; on_autosave: when the game autosaves while you are another character: return makes you your own for the save and\r\n"
+    ";              then the other again, skip leaves you alone and drops that save\r\n"
+    "on_autosave=return\r\n"
+    "; autosave_minutes: with return, this many minutes at least between two such switches; the autosaves in between are\r\n"
+    ";                   skipped. 0 switches for every one\r\n"
+    "autosave_minutes=5\r\n"
+    "; sounds: 1 plays nav.wav, page.wav, play.wav, open.wav and close.wav of mods/VicePeds/sounds in the menu, 0 doesn't\r\n"
+    "sounds=1\r\n"
+    "; notifications: 1 shows messages from VicePeds on the screen, 0 shows none\r\n"
+    "notifications=1\r\n"
     "; clothing_log: 1 writes what Jason and Lucia wear to VicePeds-clothes.txt, 0 doesn't\r\n"
     "clothing_log=0\r\n"
     "\r\n"
@@ -226,7 +237,14 @@ void loadSettings() {
     }
 
     g_keyboardOn = GetPrivateProfileIntW(L"keys", L"keyboard", 1, g_iniPath.c_str()) != 0;
-    saves::setReturn(GetPrivateProfileIntW(L"menu", L"return_after_save", 0, g_iniPath.c_str()) != 0);
+    {
+        wchar_t what[16] = L"";
+        GetPrivateProfileStringW(L"menu", L"on_autosave", L"return", what, 16, g_iniPath.c_str());
+        saves::setOnAutosave(!_wcsicmp(what, L"skip") ? saves::OnAutosave::Skip : saves::OnAutosave::Return);
+    }
+    saves::setMinutesBetween(GetPrivateProfileIntW(L"menu", L"autosave_minutes", 5, g_iniPath.c_str()));
+    g_notify = GetPrivateProfileIntW(L"menu", L"notifications", 1, g_iniPath.c_str()) != 0;
+    g_sounds = GetPrivateProfileIntW(L"menu", L"sounds", 1, g_iniPath.c_str()) != 0;
     g_keepClean = GetPrivateProfileIntW(L"menu", L"keep_clean", 1, g_iniPath.c_str()) != 0;
     std::string moved;  // keys saved on one of VODKA's hotkeys (F6 was the menu key before): set back and saved
     for (Bind& b : g_binds) {
@@ -431,6 +449,49 @@ std::vector<Page> g_pages;  // 0 is the main page
 std::vector<int> g_stack;   // open pages, top last; empty = menu closed
 // How far Page Up and Page Down go: about what is in sight.
 int rows() { return g_fullscreen ? 14 : 9; }
+
+// ViceDynamics has a switch for the same cleaning, Stay Clean. With it there both are one: changing either changes the other.
+// It answers bit 0: on, bit 1: it keeps the value itself (its page in Kerosene is there).
+using StayClean = int (*)(int wanted);
+StayClean stayClean() {
+    const HMODULE other = GetModuleHandleW(L"ViceDynamics.asi");
+    return other ? reinterpret_cast<StayClean>(GetProcAddress(other, "viceDynamicsStayClean")) : nullptr;
+}
+void syncClean() {
+    static int differs = 0;
+    const StayClean ask = stayClean();
+    if (!ask) return;
+    const int says = ask(-1);
+    if (!(says & 2)) {  // nothing kept there: ours counts
+        if ((says & 1) != (g_keepClean ? 1 : 0)) ask(g_keepClean ? 1 : 0);
+        return;
+    }
+    g_keepClean = (says & 1) != 0;
+    // kept here too, for a start without ViceDynamics; not at once, as Kerosene brings its saved value a moment after the start
+    const bool kept = GetPrivateProfileIntW(L"menu", L"keep_clean", 1, g_iniPath.c_str()) != 0;
+    if (kept == g_keepClean) differs = 0;
+    else if (++differs > 5) saveValue(L"menu", L"keep_clean", g_keepClean ? L"1" : L"0"), differs = 0;
+}
+
+// The menu's sounds: nav, page, play, open and close.wav in mods/VicePeds/sounds. None come with the mod; without them it is quiet.
+std::wstring soundFile(const wchar_t* name) {
+    return g_iniPath.substr(0, g_iniPath.find_last_of(L"\\/") + 1) + L"VicePeds\\sounds\\" + name + L".wav";
+}
+bool soundsThere() { return GetFileAttributesW(soundFile(L"nav").c_str()) != INVALID_FILE_ATTRIBUTES; }
+void sound(const wchar_t* name) {
+    using Play = int (*)(const wchar_t*, float, BOOL);
+    using Stop = BOOL (*)(int);
+    if (!g_sounds) return;
+    const HMODULE hook = GetModuleHandleW(L"ViceHook.dll");  // 0.14 and later play sounds
+    const auto play = hook ? reinterpret_cast<Play>(GetProcAddress(hook, "audioPlay")) : nullptr;
+    const auto stop = hook ? reinterpret_cast<Stop>(GetProcAddress(hook, "audioStop")) : nullptr;
+    const std::wstring file = soundFile(name);
+    if (!play || !stop || GetFileAttributesW(file.c_str()) == INVALID_FILE_ATTRIBUTES) return;
+    static int last = 0;
+    if (last > 0) stop(last);  // one at a time
+    last = play(file.c_str(), 0.55f, FALSE);
+}
+bool g_sounded = false;  // an action of this frame already made its sound
 Item heading(const char* label) {
     Item it{label, nullptr};
     it.head = true;
@@ -456,6 +517,13 @@ void moveSel(Page& p, int by) {
         for (t = s; t >= 0 && t < n && !selectable(p.items[t]);) t -= dir;
     if (t < 0 || t >= n) return;  // nothing to pick on this page
     p.sel = t;
+}
+
+// One row up or down. Past an end it goes on at the other one, also while the key is held.
+void stepSel(Page& p, int by) {
+    const int was = p.sel, all = static_cast<int>(p.items.size());
+    moveSel(p, by);
+    if (p.sel == was) moveSel(p, by < 0 ? all : -all);
 }
 
 // Refills a page that changes (the main page, My list, the settings pages), keeping the selection in range.
@@ -486,7 +554,7 @@ Item changeItem(const std::string& label, const std::string& name, uint64_t key)
 }
 
 int g_searchPage = -1;
-int g_firstGroupPage = -1, g_myListPage = -1, g_recentPage = -1, g_customPage = -1, g_characterPage = -1, g_settingsPage = -1;
+int g_firstGroupPage = -1, g_myListPage = -1, g_recentPage = -1, g_customPage = -1, g_characterPage = -1, g_loadOffPage = -1, g_settingsPage = -1;
 int g_movementPage = -1, g_speedPage = -1, g_jumpPage = -1;
 int g_placesPage = -1, g_pickPage = -1, g_pickFor = 0;  // Jason and Lucia; whose pick is being chosen
 int g_locationPage = -1, g_colorPage = -1, g_keybindsPage = -1;
@@ -549,6 +617,22 @@ void buildCharacter(Page& p) {
     if (const int out = people::count()) p.items.push_back({"Remove the ones I put here (" + std::to_string(out) + ")", [] { people::removeAll(); }});
 }
 
+// Turning the loading off is asked about: pressed by accident it left a Jason built from a character without head and clothes (2026-12-30).
+void buildLoadOff(Page& p) {
+    const auto back = [] { if (g_stack.size() > 1) g_stack.pop_back(); };
+    Item no{"No, keep it on", back};
+    no.detail = "Your characters load as always";
+    p.items.push_back(std::move(no));
+    Item yes{"Yes, turn it off", [back] {
+        if (!custom::setLoadsAtStart(false)) return notifyf("Couldn't change it (error %lu)", GetLastError());
+        notifyf("The next start leaves your characters out");
+        back();
+    }};
+    const bool leads = !custom::builtAtStart(0).empty() || !custom::builtAtStart(1).empty();
+    yes.detail = leads ? "Your own Jason and Lucia will look broken" : "None of your characters load at the next start";
+    p.items.push_back(std::move(yes));
+}
+
 // mods\\Custom Characters: who was loaded at this start, and the other files there. Read again each time it is shown.
 void buildCustom(Page& p) {
     const custom::Start now = custom::start();
@@ -573,11 +657,12 @@ void buildCustom(Page& p) {
         if (now.loader) p.items.push_back({"mods\\Custom Characters", nullptr});
     }
     if (now.loader) {
-        Item it{"Load characters when the game starts", [] {
-                    const bool on = !custom::loadsAtStart();
-                    if (!custom::setLoadsAtStart(on)) return notifyf("Couldn't change it (error %lu)", GetLastError());
-                    notifyf(on ? "The next start loads your characters" : "The next start leaves your characters out");
-                }};
+        Item it{"Load characters when the game starts", nullptr};
+        if (custom::loadsAtStart()) it.action = [] { g_pages[g_loadOffPage].sel = 0; }, it.link = g_loadOffPage;  // asks first
+        else it.action = [] {
+            if (!custom::setLoadsAtStart(true)) return notifyf("Couldn't change it (error %lu)", GetLastError());
+            notifyf("The next start loads your characters");
+        };
         it.value = custom::loadsAtStart() ? "On" : "Off";
         it.detail = "Takes effect at the next start of the game";
         p.items.push_back(std::move(it));
@@ -813,11 +898,36 @@ void buildSettings(Page& p) {
                            saveValue(L"menu", L"close_on_pick", g_closeOnPick ? L"1" : L"0");
                        },
                        -1, "", g_closeOnPick ? "On" : "Off"});
+    {
+        using saves::OnAutosave;
+        const OnAutosave now = saves::onAutosave();
+        Item it{"When the game autosaves", [] {
+                    const OnAutosave next = saves::onAutosave() == OnAutosave::Skip ? OnAutosave::Return : OnAutosave::Skip;
+                    saves::setOnAutosave(next);
+                    saveValue(L"menu", L"on_autosave", next == OnAutosave::Skip ? L"skip" : L"return");
+                },
+                -1, "", now == OnAutosave::Skip ? "Stay, skip the save" : "Switch and come back"};
+        it.stage = now == OnAutosave::Skip ? std::string("To save, switch back to ") + places::own() + " first."
+                                           : "Saves are made as Jason or Lucia";
+        p.items.push_back(std::move(it));
+    }
+    p.items.push_back({"Notifications (Save warnings etc)", [] {
+                           g_notify = !g_notify;
+                           if (!g_notify) g_notices.clear(), g_noticeSince = 0;
+                           saveValue(L"menu", L"notifications", g_notify ? L"1" : L"0");
+                       },
+                       -1, "", g_notify ? "On" : "Off"});
     p.items.push_back({"Use the mouse", [] {
                            g_mouseOn = !g_mouseOn;
                            saveValue(L"menu", L"mouse", g_mouseOn ? L"1" : L"0");
                        },
                        -1, "", g_mouseOn ? "On" : "Off"});
+    if (soundsThere())
+        p.items.push_back({"Menu sounds", [] {
+                               g_sounds = !g_sounds;
+                               saveValue(L"menu", L"sounds", g_sounds ? L"1" : L"0");
+                           },
+                           -1, "", g_sounds ? "On" : "Off"});
     p.items.push_back({"Hide me during preview", [] {
                            g_hideMe = !g_hideMe;
                            preview::setHidePlayer(g_hideMe);
@@ -830,8 +940,10 @@ void buildSettings(Page& p) {
                        },
                        -1, "", g_welcome ? "On" : "Off"});
     p.items.push_back(heading("Custom characters"));
+    syncClean();
     p.items.push_back({"Keep my character clean", [] {
                            g_keepClean = !g_keepClean;
+                           if (const StayClean tell = stayClean()) tell(g_keepClean ? 1 : 0);
                            saveValue(L"menu", L"keep_clean", g_keepClean ? L"1" : L"0");
                        },
                        -1, "", g_keepClean ? "On" : "Off"});
@@ -1000,6 +1112,7 @@ void buildStaticPages() {
     g_recentPage = addPage(Page{"Recent", {}, 0, buildRecent});
     g_customPage = addPage(Page{"Custom Characters", {}, 0, buildCustom});
     g_characterPage = addPage(Page{"Character", {}, 0, buildCharacter});
+    g_loadOffPage = addPage(Page{"Stop loading characters?", {}, 0, buildLoadOff});
     g_placesPage = addPage(Page{"Jason and Lucia", {}, 0, buildPlaces});
     g_pickPage = addPage(Page{"Pick", {}, 0, buildPick});
     g_movementPage = addPage(Page{"Movement", {}, 0, buildMovement});
@@ -1066,6 +1179,23 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore, BOOL isUpNow) 
     if (g_keyCount < 32) g_keys[g_keyCount++] = {key, wasDownBefore != FALSE};
 }
 
+// Windows repeats a held key, but nobody repeats a held pad button. Up and down on the pad go on by themselves, with Kerosene's times: the
+// second step after 0.32 s, then one every 0.075 s, and after 1.2 s one every 0.03 s. The button to repeat now, or 0.
+DWORD padRepeat() {
+    static DWORD last = 0;
+    static ULONGLONG since = 0, next = 0;
+    const bool up = g_held[VK_GAMEPAD_DPAD_UP], down = g_held[VK_GAMEPAD_DPAD_DOWN];
+    const DWORD key = g_stack.empty() || up == down ? 0 : up ? VK_GAMEPAD_DPAD_UP : VK_GAMEPAD_DPAD_DOWN;
+    const ULONGLONG now = GetTickCount64();
+    if (key != last) {
+        last = key, since = now, next = now + 320;
+        return 0;
+    }
+    if (!key || now < next) return 0;
+    next = now + (now - since > 1200 ? 30 : 75);
+    return key;
+}
+
 void keyboardTakesOver();
 void handleKey(DWORD key, bool repeat) {
     keyboardTakesOver();
@@ -1112,9 +1242,9 @@ void handleKey(DWORD key, bool repeat) {
     }
     Page& p = g_pages[g_stack.back()];
     if (key == bound(kBindUp) || key == VK_GAMEPAD_DPAD_UP) {
-        moveSel(p, -1);
+        stepSel(p, -1);
     } else if (key == bound(kBindDown) || key == VK_GAMEPAD_DPAD_DOWN) {
-        moveSel(p, 1);
+        stepSel(p, 1);
     } else if (key == bound(kBindPageUp)) {
         moveSel(p, -rows());
     } else if (key == bound(kBindPageDown)) {
@@ -1133,6 +1263,7 @@ void handleKey(DWORD key, bool repeat) {
             if (it.action) it.action();
             openPage(it.link);
         } else if (it.action) {
+            sound(it.value.empty() ? L"play" : L"nav"), g_sounded = true;  // now: a change of character takes a while
             preview::pause();  // a swap spawns too: never two at once, and the player is shown again first
             g_picked = false;
             it.action();
@@ -1193,7 +1324,10 @@ std::string helpOf(const Item& it) {
         {"Animations", "Lets the menu glide and fade. Off, every change is instant."},
         {"Close after picking", "Closes the menu once you become someone."},
         {"Search characters", "Find anyone in every list by typing their name. Misspellings are fine."},
-        {"Keep my character clean", "Takes dirt, blood, sweat and wetness off a character of your own, every second."},
+        {"Keep my character clean", "Takes dirt, blood, sweat and wetness off a character of your own, every second. The same switch as Stay Clean in ViceDynamics."},
+        {"Menu sounds", "The sounds of this menu."},
+        {"Notifications (Save warnings etc)", "Messages from VicePeds on the screen. Off shows none, for a clean recording."},
+        {"When the game autosaves", "While you are someone else: switch to your own Jason or Lucia for the save and back, at most once in a few minutes, or stay and skip it."},
         {"Use the mouse", "Point and click, scroll with the wheel, drag the scroll bar. Right click goes back."},
         {"Hide me during preview", "Keeps you out of the picture while a character is shown."},
         {"Message when you load in", "Shows the mod's name and its menu key when the game has loaded."},
@@ -1619,7 +1753,7 @@ void drawPointer(const mouse::Frame& m) {
 }
 
 // The card for the Jason / Lucia build, while it runs and for a while once it is ready.
-void buildCardTick() {
+bool buildCardTick() {
     const ULONGLONG now = GetTickCount64();
     static ULONGLONG readAt = 0, readyAt = 0;
     static std::string line;
@@ -1632,7 +1766,8 @@ void buildCardTick() {
         else if (!readyAt) readyAt = now;
     }
     const bool ready = readyAt != 0;
-    if (!line.empty() && progress >= 0 && (!ready || now - readyAt < 12000)) {
+    const bool shown = !line.empty() && progress >= 0 && (!ready || now - readyAt < 12000);
+    if (shown) {
         const size_t colon = line.find(": ");
         welcome::drawBuild(ready ? "Your Jason and Lucia are ready"
                                  : "Building your Jason and Lucia" + (progress >= 0 ? " (" + std::to_string(int(progress * 100)) + "%)" : std::string()),
@@ -1640,6 +1775,22 @@ void buildCardTick() {
                                  : (colon == std::string::npos ? line : line.substr(colon + 2)) + ". Keep playing",
                            ready ? 1.0f : progress, preview::aspect());
     }
+    return shown;
+}
+
+// The message to read (util.h, notice). Its time starts once it can be seen: not under the menu, a black screen or the build's card.
+void noticeTick(bool buildCard) {
+    if (g_notices.empty()) return;
+    if (!g_noticeSince && (!g_stack.empty() || buildCard || CAM::IS_SCREEN_FADED_OUT())) return;
+    const ULONGLONG now = GetTickCount64();
+    if (!g_noticeSince) g_noticeSince = now;
+    const ULONGLONG age = now - g_noticeSince;
+    if (age >= kNoticeMs) {
+        g_notices.erase(g_notices.begin()), g_noticeSince = 0;  // the next one's turn
+        return;
+    }
+    if (!g_stack.empty() || buildCard) return;
+    welcome::drawNotice(g_notices.front(), std::clamp(std::min(static_cast<float>(age) / 200.f, static_cast<float>(kNoticeMs - age) / 500.f), 0.02f, 1.f), preview::aspect());
 }
 
 // The notice on loading into the game. Opening the menu ends it: its reader has found the key.
@@ -1680,12 +1831,124 @@ void KEROSENE_CALL keroRows(void*, double) {
         g_kero->add_action(g_kero->context, g_keroMenu, ("Play as " + g_characters[g_keroRows].name).c_str(), "Save first. On foot only.",
                            keroPick, reinterpret_cast<void*>(static_cast<intptr_t>(g_keroRows)));
 }
+// On a motorbike the game puts a helmet on you, and off it takes that away again with a whole outfit of its own. On a character of your own
+// that removes the body it is made of, and the outfit's trousers show whoever is in the lead's place. So the game may put none on
+// them (swap::noHelmet). Should one come all the same it is taken off right away, and when all they wore is gone they are dressed again, still in the seat: nobody sees them meanwhile. If that doesn't
+// work, they are made once more on foot (a new body has its clothes). Only characters of your own.
+struct WornKey { uint32_t item, category; uint8_t key[12]; uint32_t hasKey; };  // ViceHook's VhWornKey, newer than our SDK
+void dressTick() {
+    static const HMODULE hook = GetModuleHandleW(L"ViceHook.dll");
+    const auto proc = [](const char* name) { return hook ? GetProcAddress(hook, name) : nullptr; };
+    static const auto worn = reinterpret_cast<int (*)(Ped, VhWornPiece*, int)>(proc("pedWorn"));                  // since 0.28.1
+    static const auto takeOff = reinterpret_cast<BOOL (*)(Ped, uint32_t)>(proc("pedWornRemove"));                 // the same
+    static const auto wornKeys = reinterpret_cast<int (*)(Ped, WornKey*, int)>(proc("pedWornKeys"));              // since 0.29.2
+    static const auto save = reinterpret_cast<uint32_t (*)(Ped)>(proc("outfitSave"));                             // since 0.14.0
+    static const auto apply = reinterpret_cast<BOOL (*)(Ped, uint32_t)>(proc("outfitApply"));
+    static const auto release = reinterpret_cast<void (*)(uint32_t)>(proc("outfitRelease"));
+    static uint32_t look = 0;           // theirs, kept by the game
+    static std::vector<uint32_t> was;   // and what it is made of
+    static std::vector<WornKey> keys;
+    static ULONGLONG hiddenSince = 0;   // out of sight until they are themselves again
+    static int body = -1;               // whose all this is (swap::bodies): a body's handle can be the one before it too
+    static ULONGLONG since = 0, next = 0, minute = 0, leftSeat = 0;
+    static int times = 0, tries = 0, helmets = 0;
+    static bool gaveUp = false;         // shown as they are: hidden for long enough
+    const ULONGLONG now = GetTickCount64();
+    const Ped me = PLAYER::PLAYER_PED_ID();
+    const auto forget = [&] {
+        if (look && release) release(look);
+        look = 0, hiddenSince = 0, tries = helmets = 0, gaveUp = false, was.clear(), keys.clear();
+    };
+    if (!worn || !me.valid() || !swap::isChanged() || !findCharacter(swap::lastKey())) return body = -1, forget();
+    if (swap::bodies() != body) body = swap::bodies(), since = now, next = 0, forget();
+    if (hiddenSince && now - hiddenSince > 4000) ENTITY::SET_ENTITY_VISIBLE(me, TRUE), hiddenSince = 0, gaveUp = true;  // rather that than nobody
+    const bool seated = swap::inVehicle();
+    if (seated) leftSeat = now;
+    else helmets = 0;
+    if (now < next) return;
+    swap::noHelmet();  // again: something may have reset it
+    next = now + (seated || hiddenSince || now - leftSeat < 5000 ? 0 : 250);  // every frame on a ride and just after it
+    static VhWornPiece list[128];
+    const int n = std::min(worn(me, list, 128), 128);
+    if (n <= 0) return;
+    if (was.empty()) {
+        if (now - since < 1000) return;  // still being dressed
+        for (int i = 0; i < n; i++) was.push_back(list[i].item);
+        keys.resize(128);
+        keys.resize(static_cast<size_t>(std::clamp(wornKeys ? wornKeys(me, keys.data(), 128) : 0, 0, 128)));
+        if (save && apply && release) look = save(me);
+        return;
+    }
+    const auto theirs = [&](uint32_t item) { return std::find(was.begin(), was.end(), item) != was.end(); };
+    const auto missing = [&](uint32_t item) { return std::none_of(list, list + n, [&](const VhWornPiece& p) { return p.item == item; }); };
+    const auto putOn = [&] {  // the game's own command for one piece; it takes only what it has loaded
+        int took = 0;
+        for (const WornKey& k : keys) {
+            if (!k.hasKey || !missing(k.item)) continue;
+            uint64_t lo = 0, hi = 0;
+            memcpy(&lo, k.key, 8), memcpy(&hi, k.key + 8, 4);
+            took += vh::invoke<BOOL>(0x33E80177B03DA5B6ull, me, lo, hi, 1) ? 1 : 0;
+        }
+        return took;
+    };
+    char l[200];
+    int left = 0;
+    for (int i = 0; i < n; i++) left += theirs(list[i].item);
+    if (left * 4 > static_cast<int>(was.size())) {
+        if (hiddenSince || gaveUp) {  // themselves again, but for what the game's outfit left on them
+            if (takeOff) for (int i = 0; i < n; i++) if (!theirs(list[i].item)) takeOff(me, list[i].item);
+            ENTITY::SET_ENTITY_VISIBLE(me, TRUE);
+            snprintf(l, sizeof(l), "VicePeds: dressed again: %d of %d pieces back, after %llu ms and %d tries", left, static_cast<int>(was.size()),
+                     static_cast<unsigned long long>(hiddenSince ? now - hiddenSince : 0), tries);
+            logLine(l);
+            hiddenSince = 0, gaveUp = false, tries = 0;
+            return;
+        }
+        for (int i = 0; seated && takeOff && helmets < 3 && i < n; i++) {
+            const uint32_t c = list[i].category;
+            if ((c != 0x119F1244 && c != 0xFC12C26E && c != 0x6AA98185) || theirs(list[i].item)) continue;  // helmets, althelmets, proxyhelmets
+            helmets++;
+            const BOOL off = takeOff(me, list[i].item);  // waits some frames
+            snprintf(l, sizeof(l), "VicePeds: the game put a helmet on your character: off again %d, %d of their own pieces put back", off, putOn());
+            logLine(l);
+            return;
+        }
+        return;
+    }
+    if (!hiddenSince && !gaveUp) {
+        hiddenSince = now, tries = 0;
+        ENTITY::SET_ENTITY_VISIBLE(me, FALSE);
+        snprintf(l, sizeof(l), "VicePeds: the game put other clothes on your character (%d of %d pieces left)", left, static_cast<int>(was.size()));
+        logLine(l);
+    }
+    if (hiddenSince && tries < 5 && now - hiddenSince >= static_cast<ULONGLONG>(tries) * 200) {  // what is put on shows some frames later
+        tries++;
+        const BOOL whole = look && apply(me, look);  // waits for the game to load it, and then its pieces are there to put on
+        const int took = putOn();
+        snprintf(l, sizeof(l), "VicePeds: dressing them again, try %d: the look %d, %d of %d pieces taken, %llu ms", tries, whole, took,
+                 static_cast<int>(std::count_if(keys.begin(), keys.end(), [](const WornKey& k) { return k.hasKey != 0; })), static_cast<unsigned long long>(GetTickCount64() - now));
+        logLine(l);
+        return;
+    }
+    if (hiddenSince && now - hiddenSince < 300) return;
+    if (seated || saves::busy() || ENTITY::IS_ENTITY_DEAD(me) || STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS()) return;
+    if (now - minute > 60000) minute = now, times = 0;
+    if (++times > 4) {  // something keeps at it: leave them be for the rest of the minute
+        ENTITY::SET_ENTITY_VISIBLE(me, TRUE);
+        hiddenSince = 0, gaveUp = true, next = now + 5000;
+        return;
+    }
+    logLine("VicePeds: they are made once more");
+    if (!swap::renew()) next = now + 1000;
+}
 // The game paints dirt and the like by a body's own texture layout, which a character of your own doesn't have.
 void cleanTick() {
     static ULONGLONG next = 0;
     const ULONGLONG now = GetTickCount64();
-    if (!g_keepClean || now < next) return;
+    if (now < next) return;
     next = now + 1000;
+    syncClean();
+    if (!g_keepClean) return;
     const Ped me = PLAYER::PLAYER_PED_ID();
     const int who = places::whoOf(lead::noted());
     if (!me.valid() || !(swap::isChanged() || (who >= 0 && !custom::builtAtStart(who).empty()))) return;
@@ -1762,8 +2025,16 @@ void scriptMain() {
         int count = g_keyCount;
         std::copy(g_keys, g_keys + count, keys);
         g_keyCount = 0;
+        const size_t depth = g_stack.size();
+        const int onPage = depth ? g_stack.back() : -1, onRow = depth ? g_pages[onPage].sel : 0;
+        g_sounded = false;
         for (int i = 0; i < count && !g_dropQueued; i++) handleKey(keys[i].key, keys[i].repeat);
+        if (const DWORD again = padRepeat(); again && !g_dropQueued) handleKey(again, true);
         if (!g_dropQueued) handleMouse(pointing);
+        if (!g_sounded) {
+            if (g_stack.size() != depth) sound(!depth ? L"open" : g_stack.empty() ? L"close" : L"page");
+            else if (depth && g_stack.back() == onPage && g_pages[onPage].sel != onRow) sound(L"nav");
+        }
         if (g_dropQueued) {
             g_dropQueued = false;
             g_keyCount = 0;
@@ -1798,12 +2069,14 @@ void scriptMain() {
         }
         preview::setTurning(turn);
         welcomeTick();
-        buildCardTick();
+        noticeTick(buildCardTick());
         lead::tick(swap::isChanged());
         places::tick(!g_stack.empty());
         saves::tick();  // the game's saves wait while you are another character
+        swap::catchFall();
         swap::ownCar();
         swap::driverSeat();
+        dressTick();
         cleanTick();
         keroTick();
         {   // how the Jason / Lucia build is going (places.py's status line), as a notification when it changes
@@ -1840,7 +2113,7 @@ void scriptMain() {
 }  // namespace
 
 // the Kerosene addon (API 1.0 calls only).
-KEROSENE_ADDON_MANIFEST("local.vicepeds", "VicePeds Continued", "1.1.0", 0);
+KEROSENE_ADDON_MANIFEST("local.vicepeds", "VicePeds Continued", "1.1.1-rc1", 0);
 extern "C" KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_info(KeroseneAddonInfoV1* out) {
     if (!out) return KEROSENE_BAD_ARG;
     out->abi_major = KEROSENE_ADDON_ABI_MAJOR;
@@ -1848,7 +2121,7 @@ extern "C" KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_info(KeroseneAdd
     out->flags = 0;
     snprintf(out->id, sizeof(out->id), "local.vicepeds");
     snprintf(out->name, sizeof(out->name), "VicePeds Continued");
-    snprintf(out->version, sizeof(out->version), "1.1.0");
+    snprintf(out->version, sizeof(out->version), "1.1.1-rc1");
     return KEROSENE_OK;
 }
 extern "C" KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_init(const KeroseneApiV1* api) {

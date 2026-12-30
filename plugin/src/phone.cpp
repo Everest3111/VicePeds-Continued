@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "natives.h"
+#include "places.h"
 #include "util.h"
 
 namespace phone {
@@ -142,7 +143,7 @@ void tick(bool changed) {
             const ULONGLONG now = GetTickCount64();
             if (now - g_toldAt > 5000) {
                 g_toldAt = now;
-                notifyf("The phone doesn't work while you're another character. Go back to your own character (F3) to use it.");
+                notifyf("Phone doesn't work as someone else. Switch back to %s (F3) to use it.", places::own());
             }
         }
     }

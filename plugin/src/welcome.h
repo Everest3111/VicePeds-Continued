@@ -45,4 +45,7 @@ void draw(const char* key, float strength, float aspect);
 // (0 to 1; below 0 none).
 void drawBuild(const std::string& title, const std::string& line, float progress, float aspect);
 
+// A message on the same card: up to two lines, STRENGTH as for draw.
+void drawNotice(const std::string& text, float strength, float aspect);
+
 }  // namespace welcome

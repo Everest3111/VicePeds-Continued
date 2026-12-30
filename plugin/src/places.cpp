@@ -106,7 +106,7 @@ void guardSwitch(bool menuOpen) {
         logLine("VicePeds: switch: the game started a character switch while you are another character: going back first");
     }
     if (held && PED::GET_VEHICLE_PED_IS_USING(PLAYER::PLAYER_PED_ID(), FALSE).valid()) {
-        notifyf("To switch characters, get out of the vehicle first");
+        notifyf("To switch characters, please exit the vehicle first.");
         return;
     }
     const uint32_t lead = lead::noted();
@@ -117,7 +117,7 @@ void guardSwitch(bool menuOpen) {
         g_heldLead = lead;
         g_heldPick = custom::place(who);
         g_holdUntil = GetTickCount64() + 15000;  // time to switch; then you become your pick again
-        if (held) notifyf("Back as %s for the switch", name(who));
+        if (held) notifyf("Back as %s for the switch.", name(who));
     }
 }
 
@@ -125,6 +125,10 @@ void guardSwitch(bool menuOpen) {
 
 int whoOf(uint32_t lead) { return lead == kJason ? 0 : lead == kLucia ? 1 : -1; }
 const char* name(int who) { return who == 1 ? "Lucia" : "Jason"; }
+const char* own() {
+    const int who = whoOf(lead::noted());
+    return who < 0 ? "Jason or Lucia" : name(who);
+}
 
 void holdOff() {
     const int who = whoOf(lead::noted());

@@ -41,3 +41,14 @@ void welcome::drawBuild(const std::string& title, const std::string& line, float
     style::rect(left, by, right - left, bh, 0x2E3480FF);
     style::rect(left, by, (right - left) * progress, bh, 0x7C88FFFF);
 }
+
+void welcome::drawNotice(const std::string& text, float strength, float aspect) {
+    if (strength <= 0) return;
+    style::begin(strength, aspect);
+    const float u = style::unit(), w = 0.56f * u, h = 0.118f, x = 0.5f - w / 2, y = 0.80f;
+    if (!style::image("card", x, y, w, h)) style::rect(x + 0.01f * u, y + 0.01f, w - 0.02f * u, h - 0.02f, 0x14173AF5);
+    const float size = 0.0205f;
+    const auto lines = style::wrap(text, size, w - 0.06f * u, 2);
+    float at = y + h / 2 - 0.013f * static_cast<float>(lines.size() - 1);
+    for (const std::string& line : lines) style::text(line, 0.5f, at, size, 0xFFFFFFFF, 1), at += 0.026f;
+}
