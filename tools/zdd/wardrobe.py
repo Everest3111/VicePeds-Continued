@@ -271,14 +271,14 @@ HIDE_TAGS = ("0x6E40CCF6",  # what all trousers name first: the genitals and the
              "0xB7D41D28",  # lashes and brows (3 kits, among them her own lashes)
              "0x337B1E77")  # teeth, eye covers and some eyes (10 kits, among them the women's and men's teeth)
 WORN = re.compile(r"^(?:player_story000_01_|s01_|cs_jason_)?(?:tshirt|shirt|tanktop|sweatshirt|hoodie|jacket|gilet|vest|basetops|"
-                  r"shoes|boots|socks|gloves|hat|shades|specs|necklace|bracelet|watch|rings|chesthair|bodyhair|undies|"
+                  r"shoes|boots|socks|gloves|hat|shades|specs|necklace|bracelet|watch|rings|piercings|chesthair|bodyhair|undies|"
                   r"helmet(?:cycle|motor|tactical))[a-z]*_mr1_")  # the last line: a bike helmet inside the head
 
 
 # cs_<anyone>_ too: a crop top of the shops is named after a scene's character. What others wear stays shared and is not touched
 WORN_F = re.compile(r"^(?:player_story000_00_|s00_|cs_[a-z]+_)?(?:tshirt|shirt(?!dress)|tanktop|sweatshirt|hoodie|jacket|gilet|vest|"
                     r"basetops|bra|bodice|lingerie|undies|shoes|boots|socks|gloves|hat|shades|specs|necklace|bracelet|watch|"
-                    r"rings|bodyhair|bodychains|fingernails|toenails|"
+                    r"rings|piercings|bodyhair|bodychains|fingernails|toenails|"
                     r"helmet(?:cycle|motor|tactical))[a-z]*_fr1_")
 NOTHING_F = "88A9469C"  # a women's base kit that draws the invisible piece (43 items have it already)
 
