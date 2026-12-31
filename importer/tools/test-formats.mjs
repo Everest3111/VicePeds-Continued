@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { decodeText, findFile, guessTextures, isNormalMap, matchPictures, parseMtl, pictureRole } from "../src/materials.js";
 import { paintToPicture } from "../src/paint.js";
 import { weld } from "../src/formats.js";
+import { bringBack, isShine, leaveOut, leaveShine } from "../src/textures.js";
 
 let bad = 0;
 const check = (ok, what) => (ok ? console.log("ok  ", what) : (bad++, console.log("FAIL", what)));
@@ -47,6 +48,45 @@ check(isNormalMap(flat(128, 128, 255)) && isNormalMap(flat(160, 120, 250)) && !i
 check(same(match(["shirt.png"], [["Material.003", "Tshirt_mesh"], ["Material.004", "Shoes"]])[0], ["shirt.png", ""]), "by the name of the mesh when the material's says nothing");
 check(same(match(["IMG_1.png", "IMG_2.png"], ["Body", "Head"])[0], ["", ""]) && match(["IMG_1.png", "IMG_2.png"], ["Body", "Head"])[1].length === 2, "nothing by guess when names say nothing");
 check(same(match(["Body.png", "IMG_2.png"], ["Body", "Head"])[0], ["Body.png", "IMG_2.png"]) && same(match(["Body.png", "IMG_2.png"], ["Body", "Head"], true)[0], ["Body.png", ""]), "the last picture for the last part, unless only names count");
+
+// One mesh with several materials, called like one of them: its name says nothing about the others.
+check(same(match(["Body5F_Base_color.png", "Eyes_Base_color.png", "Body_Normal.png"], ["Body5F", "Eyes", "Specular"], true)[0], ["Body5F_Base_color.png", "Eyes_Base_color.png", ""]) &&
+  !match(["Body5F_Base_color.png", "Eyes_Base_color.png", "Body_Normal.png"], ["Body5F", "Eyes"], true)[2].get(1).normal, "the body's pictures stay off the eyes");
+
+// The clear domes that make eyes shine.
+const mat = (name) => new THREE.MeshStandardMaterial({ name });
+check(["Specular", "Eye_Specular.L", "Cornea", "eyeShine", "Eyes Reflection"].every((n) => isShine(mat(n))) && ["Eyes", "Body", "Highlights", "Glasses", "SpecularArmor", "Specs"].every((n) => !isShine(mat(n))), "a shine is told by its name, and nothing else is");
+{
+  const build = (indexed) => {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(Array.from({ length: 27 }, (_, i) => i), 3));
+    geo.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(Array.from({ length: 36 }, (_, i) => i), 4));
+    geo.morphAttributes.position = [new THREE.Float32BufferAttribute(Array.from({ length: 27 }, (_, i) => 100 + i), 3)];
+    if (indexed) geo.setIndex([0, 1, 2, 3, 4, 5, 6, 7, 8]);
+    [0, 1, 2].forEach((i) => geo.addGroup(i * 3, 3, i));
+    const root = new THREE.Group();
+    root.add(new THREE.Mesh(geo, [mat("Body"), mat("Specular"), mat("Eyes")]));
+    return root;
+  };
+  const src = (...meshes) => ({ meshes });
+  for (const indexed of [false, true]) {
+    const s = src(build(indexed).children[0]), mesh = s.meshes[0], whole = mesh.geometry, gone = leaveShine(s), geo = mesh.geometry, p = geo.attributes.position;
+    check(same(gone, ["Specular"]) && same(mesh.material.map((m) => m.name), ["Body", "Eyes"]) && p.count === 6 && p.getX(3) === 18 && geo.attributes.skinIndex.getX(3) === 24 && geo.morphAttributes.position[0].getX(3) === 118 &&
+      same(geo.groups.map((g) => [g.start, g.count, g.materialIndex]), [[0, 3, 0], [3, 3, 1]]) && (geo.index ? geo.index.count === 6 : !indexed), `the shine comes off, the rest stays whole${indexed ? ", with an index" : ""}`);
+    // Another picture on the eyes, then the body goes too, then all comes back.
+    const eyes = mat("Eyes"), body = mesh.material[0];
+    mesh.material = [body, eyes];
+    leaveOut(s, body);
+    const last = !leaveOut(s, eyes) && mesh.material.length === 1 && mesh.geometry.attributes.position.getX(0) === 18 && s.out.length === 2;
+    for (const m of [...s.out]) bringBack(s, m);
+    check(last && mesh.geometry === whole && mesh.material.length === 3 && mesh.material[2] === eyes && mesh.material[0] === body && !s.out.length, "   and back again, with the pictures put on meanwhile; never the last part");
+  }
+  const box = (name) => new THREE.Mesh(new THREE.BoxGeometry(), mat(name)), s = src(box("Cornea"), box("Eyes")), cornea = s.meshes[0];
+  check(leaveShine(s).length === 1 && s.meshes.length === 1 && s.meshes[0].material.name === "Eyes" && !cornea.visible, "a shine that is a mesh of its own goes whole");
+  bringBack(s, cornea.material);
+  check(s.meshes.length === 2 && s.meshes[0] === cornea && cornea.visible, "   and comes back in its place");
+  check(!leaveShine(src(box("Specular"))).length, "never the whole model");
+}
 
 // A strip of triangles in every hue: all colours have to survive, and neighbours have to stay joined.
 const n = 4000, P = [], C = [], c = new THREE.Color();

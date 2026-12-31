@@ -29,6 +29,8 @@ contextBridge.exposeInMainWorld("csHost", {
   template: (name) => ipcRenderer.invoke("template", name),
   saveTemplates: () => ipcRenderer.invoke("save-templates"),
   // The ViceDynamics settings the game has (none given), or some of them changed there.
+  // Is ViceDynamics in the mods folder, and what does it know: { there, smooth, fresh }.
+  dynamics: () => ipcRenderer.invoke("dynamics"),
   physics: (changes) => ipcRenderer.invoke("physics", changes),
   // The saved characters [{ file, name, body }]; with { file, name }: that one gets the name.
   characters: (change) => ipcRenderer.invoke("characters", change),

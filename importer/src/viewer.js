@@ -418,7 +418,8 @@ export class Viewer {
         if (p && p.isBone && p.name !== "SKEL_ROOT") pairs.push([p, b]);
       }
       const toTip = new THREE.Matrix4();
-      fitted.root.updateMatrixWorld(true);
+      // From the holder down: side by side it stands off the middle, and half of the sums would miss that.
+      this.fittedHolder.updateWorldMatrix(true, true);
       const head = fitted.bones.get("SKEL_Head"), crown = new THREE.Vector3().setFromMatrixPosition(head.matrixWorld);
       crown.y += 0.075 * Math.min(2, fitted.height);
       pairs.push([head, head.worldToLocal(crown)]);

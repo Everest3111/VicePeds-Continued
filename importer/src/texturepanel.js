@@ -2,7 +2,7 @@
 // Pictures come from files the user gives or from the model's folder; "From .blend" is the other way (main.js).
 import * as THREE from "three";
 import { isNormalMap, isPicture, loadPicture, matchPictures, nearPictures, pictureRole } from "./materials.js";
-import { fromBottom, hasPicture, isGlass } from "./textures.js";
+import { bringBack, canLeave, fromBottom, hasPicture, isGlass, leaveOut } from "./textures.js";
 
 const $ = (id) => document.getElementById(id);
 const WIDTH = 332; // of the panel and its margin, as in index.html
@@ -34,7 +34,7 @@ export function texturePanel(ctx) {
     }));
     if (chosen !== null && !parts[chosen]) chosen = null;
   }
-  const namesOf = (p) => [p.material.name, hasPicture(p.material) ? "" : p.material.map?.name, ...new Set(p.meshes.map((m) => m.name)), parts.length === 1 ? ctx.source().name : ""];
+  const namesOf = (p) => [p.material.name, hasPicture(p.material) ? "" : p.material.map?.name, ...new Set(p.meshes.filter((m) => !(m.material?.length > 1)).map((m) => m.name)), parts.length === 1 ? ctx.source().name : ""];
 
   // ---------- putting pictures on ----------
   function remember() {
@@ -281,6 +281,15 @@ export function texturePanel(ctx) {
     $("texUndo").disabled = busy || !past.length;
     for (const id of ["texChoose", "texBlend", "texDone", "texClose"]) $(id).disabled = busy;
     const at = $("texParts").scrollTop;
+    const out = (ctx.source()?.out || []).map((m) => {
+      const row = make("button", "part out"), text = make("span", "text");
+      text.append(make("b", "", m.name || "A part"), make("small", "", "Left out. Click to bring it back"));
+      row.title = m.name;
+      row.append(make("span", "swatch", "–"), text);
+      row.disabled = busy;
+      row.onclick = () => without(m, false);
+      return row;
+    });
     $("texParts").replaceChildren(...parts.map((p) => {
       const row = make("button", `part${p.id === chosen ? " sel" : ""}${p.bare ? " bare" : ""}`);
       row.dataset.part = p.id;
@@ -295,7 +304,8 @@ export function texturePanel(ctx) {
       row.onpointerenter = () => viewer.setFlash(p.material.name);
       row.onpointerleave = () => viewer.setFlash(null);
       return row;
-    }));
+    }), ...out);
+    $("texLeave").disabled = busy || chosen === null || !canLeave(ctx.source(), parts[chosen].material);
     $("texParts").scrollTop = at;
     $("texPick").classList.toggle("hidden", chosen === null); // takes room from the list
     if (chosen !== scrolled) $("texParts").querySelector(".sel")?.scrollIntoView({ block: "nearest" });
@@ -334,6 +344,19 @@ export function texturePanel(ctx) {
     // With a part picked and one picture chosen, it's meant for that part.
     if (files.length) panel.add(files, chosen !== null && files.length === 1 ? chosen : undefined);
   };
+  // Leaves a part out of the character, or brings it back. What came before can't be undone any more: its parts were others.
+  function without(material, leave) {
+    if (busy || !ctx.source()) return;
+    if (leave) leaveOut(ctx.source(), material);
+    else bringBack(ctx.source(), material);
+    past = [];
+    chosen = null;
+    findParts();
+    ctx.changed(ctx.source().fixed || ctx.source().partly);
+    show();
+    ctx.status(leave ? `${material.name || "That part"} is left out. Click it at the end of the list to bring it back.` : `${material.name || "That part"} is back.`);
+  }
+  $("texLeave").onclick = () => chosen !== null && without(parts[chosen].material, true);
   $("texFlip").onclick = () => chosen !== null && !busy && flip(parts[chosen]);
   $("texUndo").onclick = () => panel.undo();
   $("texClose").onclick = $("texDone").onclick = () => panel.close();

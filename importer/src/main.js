@@ -4,7 +4,8 @@ import { Viewer } from "./viewer.js";
 import { loadFiles, describeSource, describeLooks, checkSource, FORMATS, MODEL_EXT } from "./source.js";
 import { fixJob, applyFix, dropGlass, glassMeshes, stillBlank } from "./textures.js";
 import { SLOTS, SLOT, autoMap } from "./bonemap.js";
-import { MOVING, findMoving } from "./moving.js";
+import { MOVING, findMoving, PART } from "./moving.js";
+import { shapeNames, blinkShapes, NO_BLINK } from "./eyes.js";
 import { canAdd, isMissing, otherSide } from "./placing.js";
 import { fit, FitError, bakeMesh } from "./fit.js";
 import { TARGETS } from "./skeleton.js";
@@ -423,7 +424,7 @@ async function openFiles(files, via = host, part) {
 const chosen = () => {
   const { src } = state, name = (i) => src.info[i].name;
   return { version: 1, name: src.name, fileName: src.fileName, format: src.format, rigged: !!src.rigged, target: state.target.kind, heightMode: $("heightMode").value, height: $("heightValue").value,
-    map: [...state.map].map(([slot, i]) => [slot, name(i)]), placed: [...state.placed], moving: [...state.moving].map(([id, i]) => [id, name(i)]), own: $("gameOwn").checked, body: $("gameBody").checked, tracker: { ...tracker.want } };
+    map: [...state.map].map(([slot, i]) => [slot, name(i)]), placed: [...state.placed], moving: [...state.moving].map(([id, i]) => [id, name(i)]), blink: state.blink || "", own: $("gameOwn").checked, body: $("gameBody").checked, tracker: { ...tracker.want } };
 };
 async function openProject(bytes, file, unpacked) {
   try {
@@ -446,6 +447,8 @@ async function openProject(bytes, file, unpacked) {
     tracker.want = c.tracker;
     state.map = bones(c.map, (id) => SLOT.has(id));
     state.moving = bones(c.moving, (id) => MOVING.some((m) => m.id === id));
+    state.blink = c.blink === NO_BLINK || shapeNames(src).includes(c.blink) ? c.blink : "";
+    if (c.blink === undefined) for (const [id, i] of findMoving(src.info, state.map)) if (PART.get(id).kind === "eye") state.moving.set(id, i);
     state.placed = new Map((c.placed || []).filter(([id, p]) => SLOT.has(id) && (p === null || (Array.isArray(p) && p.length === 3 && p.every(Number.isFinite)))));
     afterChange();
     host?.projectFile?.(file || null);
@@ -734,6 +737,7 @@ function setSource(src, sameLook) {
   if (saved) state.map = saved;
   state.placed = loadPlaced(src);
   state.moving = loadMoving(src);
+  state.blink = loadBlink(src);
   try {
     tracker.want = JSON.parse(localStorage.getItem(mapKey(src) + ":tracker") || "null");
   } catch {
@@ -758,14 +762,28 @@ function saveMap() {
     localStorage.setItem(mapKey(state.src), JSON.stringify(names));
     localStorage.setItem(mapKey(state.src) + ":placed", JSON.stringify([...state.placed]));
     localStorage.setItem(mapKey(state.src) + ":tracker", JSON.stringify(tracker.want));
+    localStorage.setItem(mapKey(state.src) + ":blink", state.blink || "");
     localStorage.setItem(mapKey(state.src) + ":moving", JSON.stringify([...state.moving].map(([id, i]) => [id, state.src.info[i].name])));
   } catch {}
 }
 // The tail, ears and hair: as they were left for this model, or what its bones are named (as in the template skeletons).
+function loadBlink(src) {
+  try {
+    const was = localStorage.getItem(mapKey(src) + ":blink") || "";
+    return was === NO_BLINK || shapeNames(src).includes(was) ? was : "";
+  } catch {
+    return "";
+  }
+}
 function loadMoving(src) {
   try {
     const raw = localStorage.getItem(mapKey(src) + ":moving");
-    if (raw) return new Map(JSON.parse(raw).map(([id, name]) => [id, src.info.findIndex((b) => b.name === name)]).filter(([id, i]) => i >= 0 && MOVING.some((m) => m.id === id)));
+    if (raw) {
+      const was = new Map(JSON.parse(raw).map(([id, name]) => [id, src.info.findIndex((b) => b.name === name)]).filter(([id, i]) => i >= 0 && MOVING.some((m) => m.id === id)));
+      // Kept before eyes could move: they are found now.
+      if (localStorage.getItem(mapKey(src) + ":blink") === null) for (const [id, i] of findMoving(src.info, state.map)) if (PART.get(id).kind === "eye") was.set(id, i);
+      return was;
+    }
   } catch {
     // unreadable: found anew
   }
@@ -901,10 +919,10 @@ function renderSlots() {
 // Tail, ears and hair: only the first bone of each is picked, the rest follows by itself.
 function movingGroup() {
   const src = state.src, g = document.createElement("div"), h = document.createElement("h3"), rows = document.createElement("div");
-  const name = "Tail, ears and hair";
+  const name = "Tail, ears, hair and eyes";
   g.className = "group" + (closedGroups.has(name) ? " closed" : "");
   h.innerHTML = `<span class="name">${name}</span><span>${state.moving.size} / ${MOVING.length}</span>`;
-  h.title = "They move in the game with the ViceDynamics plugin, for a character in Jason's or Lucia's place";
+  h.title = "They move in the game with the ViceDynamics plugin. Without it the character is saved with them still";
   h.onclick = () => {
     g.classList.toggle("closed");
     g.classList.contains("closed") ? closedGroups.add(name) : closedGroups.delete(name);
@@ -916,7 +934,7 @@ function movingGroup() {
   find.disabled = !src || !src.bones.length;
   find.onclick = () => {
     const found = findMoving(src.info, state.map);
-    if (!found.size) return status("No tail, ear or hair bones found by name. Pick the first bone of each in the list.");
+    if (!found.size) return status("No tail, ear, hair or eye bones found by name. Pick the first bone of each in the list.");
     change(() => (state.moving = found));
   };
   rows.append(find);
@@ -924,7 +942,7 @@ function movingGroup() {
     const row = document.createElement("div"), label = document.createElement("label"), sel = document.createElement("select");
     row.className = "slot moving";
     label.textContent = m.label;
-    label.title = "Its first bone, where it leaves the body. The bones on it follow by themselves";
+    label.title = m.kind === "eye" ? "The bone that turns this eyeball" : "Its first bone, where it leaves the body. The bones on it follow by themselves";
     const i = state.moving.get(m.id);
     sel.append(new Option(i === undefined ? "— stays stiff —" : src.info[i].name, i === undefined ? "" : String(i)));
     sel.disabled = !src;
@@ -933,6 +951,19 @@ function movingGroup() {
     sel.addEventListener("focus", fill);
     sel.addEventListener("keydown", fill);
     sel.onchange = () => change(() => (sel.value === "" ? state.moving.delete(m.id) : state.moving.set(m.id, Number(sel.value))));
+    row.append(label, sel);
+    rows.append(row);
+  }
+  const shapes = src ? shapeNames(src) : [];
+  if (shapes.length) {
+    const row = document.createElement("div"), label = document.createElement("label"), sel = document.createElement("select"), found = blinkShapes(src);
+    row.className = "slot moving";
+    label.textContent = "Blinking";
+    label.title = "The model's shape that shuts both eyes. The eyelids then follow it in the game";
+    sel.id = "blink";
+    sel.append(new Option(found.length ? `Found: ${found.join(" + ")}` : "— none found —", ""), new Option("— eyes stay open —", NO_BLINK), ...shapes.map((n) => new Option(n, n)));
+    sel.value = state.blink || "";
+    sel.onchange = () => change(() => (state.blink = sel.value));
     row.append(label, sel);
     rows.append(row);
   }
@@ -1086,7 +1117,8 @@ function doFit() {
       heightMode: $("heightMode").value,
       height: Number($("heightValue").value),
       placed: state.placed,
-      moving: state.moving,
+      moving: state.still ? new Map() : state.moving,
+      blink: state.still ? NO_BLINK : state.blink,
     });
     state.fitted = fitted;
     viewer.setFitted(fitted);
@@ -1357,10 +1389,13 @@ async function openGame() {
 }
 async function runGame(action, start) {
   if (gameState.busy) return;
-  // Everybody but Jason and Lucia shares one skeleton, where the spare bones stand elsewhere: the tail would be pulled out of shape.
-  // So a new character is saved without them moving.
-  if (state.moving.size && action === "install" && !$("gameOwn").checked)
-    return gameText("Moving tails, ears and hair need the character's own proportions: tick that first, or clear them (on the right).", "err");
+  // Only ViceDynamics carries the spare bones along: without it a tail on them would be pulled out of shape. So the character
+  // then goes into the game with its tail, ears, hair and eyes on the body's own bones, and they stay still.
+  const saves = action === "install" || action === "character", has = saves && host.dynamics ? await host.dynamics() : {};
+  const moves = saves && !!(action === "character" ? has.fresh : has.smooth), parts = saves && !!state.fitted?.physics;
+  gameState.note = !parts ? "" : moves ? " Its moving parts are set up for ViceDynamics." : has.there ? " ViceDynamics is too old for its moving parts, so they stay still: update it, then save once more." : " Without ViceDynamics its tail, ears, hair and eyes stay still.";
+  if (moves && parts && action === "install" && !$("gameOwn").checked)
+    return gameText("Moving tails, ears, hair and eyes need the character's own proportions: tick that first, or clear them (on the right).", "err");
   const replace = !!gameState.replace && gameState.replace === gameName();
   gameState.busy = true;
   gameState.replace = "";
@@ -1374,15 +1409,14 @@ async function runGame(action, start) {
       $("gameSteps").classList.remove("hidden");
       gameStep("export");
       gameProgress();
-      const moving = state.moving;
-      if (action === "character" && moving.size) (state.moving = new Map()), doFit();
+      if (parts && !moves) (state.still = true), doFit();
       try {
         bytes = await exportBytes(EXPORTERS[0]);
       } finally {
-        if (state.moving !== moving) (state.moving = moving), doFit();
+        if (state.still) (state.still = false), doFit();
       }
     }
-    r = await host.game(action, gameName(), bytes, { own: $("gameOwn").checked, body: $("gameBody").checked, replace, slot: gameSlot(), physics: action === "install" ? state.fitted.physics : "" });
+    r = await host.game(action, gameName(), bytes, { own: $("gameOwn").checked, body: $("gameBody").checked, replace, slot: gameSlot(), physics: moves ? state.fitted.physics : "" });
   } catch (e) {
     console.error(e);
     r = { error: e.message };
@@ -1404,7 +1438,7 @@ async function runGame(action, start) {
       $("gameSteps").replaceChildren(...GAME_STEPS.map(([, label]) => stepItem(label, "ok")));
     } else $("gameSteps").classList.add("hidden");
     const who = WHO[gameSlot()], mine = gameState.last && gameState.last.slots ? gameState.last.slots[gameSlot()] : name;
-    const text = action === "install" ? `${mine || name} is in the game. Start it and play as ${who}.`
+    const text = action === "install" ? `${mine || name} is in the game. Start it and play as ${who}.${gameState.note || ""}`
       : action === "normal" ? `${who} is back to normal.` : name ? `${name} is in the game.` : "Jason and Lucia are back to normal.";
     gameText(text, "good");
     status(text, false, true);
@@ -1428,7 +1462,7 @@ function savedCharacter(r) {
     const text = !r.in_game
       ? `Saved ${r.file}. The game loads characters from Custom Characters in its mods folder, so move it there to use it.`
       : r.loader
-      ? `${r.name} is saved. ${r.running ? "Restart" : "Start"} the game, press F3 and open Custom Characters.`
+      ? `${r.name} is saved. ${r.running ? "Restart" : "Start"} the game, press F3 and open Custom Characters.${gameState.note || ""}`
       : `${r.name} is saved, but the part that loads new characters couldn't be put in place while the game is open. Close the game and save once more.`;
     savedOnes();
     const good = r.loader || !r.in_game;

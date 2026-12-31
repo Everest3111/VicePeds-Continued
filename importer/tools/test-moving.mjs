@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { describeSource } from "../src/source.js";
 import { autoMap } from "../src/bonemap.js";
-import { findMoving, MOVING } from "../src/moving.js";
+import { findMoving, layParts, MOVING, HALVES } from "../src/moving.js";
 import { fit, bakeMesh } from "../src/fit.js";
 import { TARGETS, rest } from "../src/skeleton.js";
 globalThis.self = globalThis;
@@ -21,7 +21,7 @@ for (const file of ["blocky_furry.glb", "blocky_furry_zup.glb"]) for (const kind
   console.log(`-- ${file}, ${kind}`);
   check([...found.keys()].sort().join() === "L.ear,R.ear,mane,tail", `found by name: ${[...found].map(([k, i]) => `${k}=${src.info[i].name}`).join(", ")}`);
   const plain = fit(src, map, target), f = fit(src, map, target, { moving: found });
-  const spare = new Set(MOVING.filter((m) => found.has(m.id)).flatMap((m) => m.bones));
+  const spare = new Set(MOVING.filter((m) => found.has(m.id)).flatMap((m) => m.bones).concat(HALVES));
   let off = 0, turn = 0;
   for (const [n, b] of plain.bones) {
     if (!spare.has(n)) off = Math.max(off, wp(b).distanceTo(wp(f.bones.get(n))));
@@ -33,6 +33,13 @@ for (const file of ["blocky_furry.glb", "blocky_furry_zup.glb"]) for (const kind
   check(turn < 1e-5, "no bone is turned");
   const T = MOVING[0].bones.map((n) => wp(f.bones.get(n))), piece = T.slice(1).map((p, i) => p.distanceTo(T[i]));
   check(piece.every((p) => p > 0.1 && p < 0.25), `the tail's pieces: ${piece.map((p) => (p * 100).toFixed(0)).join(" ")} cm`);
+  { // the bones in between, by the plugin's own rule; and a tail curled up tightly keeps to it too
+    const rule = (J, H) => H.every((h, i) => { const e = J[i + 1] || J[i].clone().multiplyScalar(2).sub(J[i - 1]); return h.distanceTo(J[i].clone().add(e).multiplyScalar(0.5)) < J[i].distanceTo(e) * 0.45; });
+    check(rule(T, HALVES.map((n) => wp(f.bones.get(n)))), "the six in between are where ViceDynamics takes them");
+    const pts = [...Array(40).keys()].map((k) => new THREE.Vector3(0, Math.sin(k / 4) * (45 - k) / 100, -Math.cos(k / 4) * (45 - k) / 100)), pos = pts.flatMap((p) => p.toArray());
+    const l = layParts({ moving: new Map([["tail", 0]]), parent: pts.map((_, k) => k - 1), place: (k) => pts[k], skin: [{ pos, holders: (v, add) => add(v, 1) }], body: new Set(), report: [] }).parts.get("tail");
+    check(rule(l.joints, l.halves), "   and on a tightly curled tail");
+  }
   check(T[5].z < T[0].z - 0.5, "it goes backwards");
   const ear = f.parts.get("L.ear");
   check(ear.joints[0].x > 0 && ear.tip.y > ear.joints[1].y && ear.joints[1].y > ear.joints[0].y, "the left ear is on the left and points up");

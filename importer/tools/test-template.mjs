@@ -4,7 +4,8 @@ import * as THREE from "three";
 import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
 import { checkSource, describeSource, oneOfEach } from "../src/source.js";
 import { autoMap, SLOTS } from "../src/bonemap.js";
-import { findMoving, MOVING } from "../src/moving.js";
+import { findMoving, MOVING as ALL, HALVES } from "../src/moving.js";
+const MOVING = ALL.filter((m) => m.kind !== "eye"); // the template has no eyes
 import { fit, bakeMesh } from "../src/fit.js";
 import { TestMotion } from "../src/motion.js";
 import { TARGETS, rest } from "../src/skeleton.js";
@@ -30,7 +31,7 @@ for (const [file, kind] of [["Male", "male"], ["Female", "female"]]) {
   const wrong = [...map].filter(([id, i]) => { const n = src.info[i].name, side = id[1] === "." ? id[0] : ""; return side && !n.endsWith(side); });
   check(!wrong.length, "left is left and right is right");
   check([...found.keys()].sort().join() === MOVING.map((m) => m.id).sort().join(), `parts that move: ${[...found].map(([k, i]) => `${k}=${src.info[i].name}`).join(", ")}`);
-  const f = fit(src, map, target, { moving: found }), R = rest(target), spare = new Set(MOVING.flatMap((m) => m.bones));
+  const f = fit(src, map, target, { moving: found }), R = rest(target), spare = new Set(MOVING.flatMap((m) => m.bones).concat(HALVES));
   const off = SLOTS.map((s) => [s.game, wp(f.bones.get(s.game)).distanceTo(R.pos[R.index.get(s.game)])]).sort((a, b) => b[1] - a[1]);
   check(off[0][1] < 0.004, `the fitted joints lie on the game's: at most ${(off[0][1] * 1000).toFixed(1)} mm off (${off[0][0]})`);
   const spine = ["SKEL_Spine1", "SKEL_Spine3", "SKEL_Spine5"].map((n) => wp(f.bones.get(n)).distanceTo(R.pos[R.index.get(n)]));
@@ -45,10 +46,10 @@ for (const [file, kind] of [["Male", "male"], ["Female", "female"]]) {
   }
   check(sum < 1e-4, "whole weights"); check(Math.abs(low - target.feetY) < 0.005, "the soles stand on the ground");
   { // the test motion: the tail bends along its length, nothing tears, and everything goes back
-    const all = [...f.bones.values()], was = all.map((b) => [wp(b), b.quaternion.clone()]), T = MOVING[0].bones.map((n) => f.bones.get(n)), piece = () => T.slice(1).map((b, i) => wp(b).distanceTo(wp(T[i])));
-    const long = piece(), root = wp(T[0]), tip = wp(T[5]), m = new TestMotion(f); let away = 0, torn = 0, hold = 0;
+    const all = [...f.bones.values()], was = all.map((b) => [wp(b), b.quaternion.clone()]), T = MOVING[0].bones.flatMap((n, i) => [n, HALVES[i]]).map((n) => f.bones.get(n)), piece = () => T.slice(1).map((b, i) => wp(b).distanceTo(wp(T[i])));
+    const long = piece(), root = wp(T[0]), tip = wp(T[10]), m = new TestMotion(f); let away = 0, torn = 0, hold = 0;
     for (let i = 0; i < 100; i++) {
-      m.update(0.1); piece().forEach((d, k) => (torn = Math.max(torn, Math.abs(d - long[k])))); away = Math.max(away, wp(T[5]).distanceTo(tip)); hold = Math.max(hold, wp(T[0]).distanceTo(root));
+      m.update(0.1); piece().forEach((d, k) => (torn = Math.max(torn, Math.abs(d - long[k])))); away = Math.max(away, wp(T[10]).distanceTo(tip)); hold = Math.max(hold, wp(T[0]).distanceTo(root));
     }
     check(away > (kind === "male" ? 0.2 : 0.03) && torn < 1e-4 && hold < 1e-4, `test motion: the tail's tip swings ${(away * 100).toFixed(0)} cm, its pieces keep their length (${(torn * 1000).toFixed(3)} mm), its root stays`);
     m.rest(); check(all.every((b, i) => wp(b).distanceTo(was[i][0]) < 1e-5 && Math.abs(b.quaternion.dot(was[i][1])) > 1 - 1e-6), "   and all of it goes back");

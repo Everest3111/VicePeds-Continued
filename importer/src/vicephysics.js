@@ -16,6 +16,37 @@ const arc = (a, b) => { // the turn that brings a's direction to b's
   return d < -0.9999 ? q4(1, 0, 0, 0) : norm(q4(c.x, c.y, c.z, 1 + d));
 };
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), PI = 3.14159265, TWO = 6.2831853;
+// The six bones in between, as the plugin's smooth() (tail.h) turns them. REST and HALF: the six joints and the six in between,
+// against the hips; TIP: the tail's end; OUT: the six as step() made them. Returns all twelve, the six first.
+export function smooth(rest, tip, half, out) {
+  const n = rest.length, one = q4(0, 0, 0, 1), end = (i) => (i + 1 < n ? rest[i + 1].t : tip), turn = out.map((o, i) => norm(mul(o.q, conj(rest[i].q))));
+  const between = (a, b, k) => {
+    const s = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w < 0 ? -1 : 1;
+    return norm(q4(a.x + (b.x * s - a.x) * k, a.y + (b.y * s - a.y) * k, a.z + (b.z * s - a.z) * k, a.w + (b.w * s - a.w) * k));
+  };
+  const line = rest.map((r, i) => { const d = sub(end(i), r.t); return mulS(d, 1 / Math.max(len(d), 1e-5)); }), way = line.map((l, i) => rot(turn[i], l));
+  const left = rest.map((_, i) => {
+    let now = 0, was = 0;
+    for (let e = Math.max(1, i); e <= i + 1 && e < n; e++) {
+      const a = cross(line[e - 1], line[e]), b = rot(conj(turn[i]), cross(way[e - 1], way[e]));
+      (now += dot(a, b)), (was += dot(a, a));
+    }
+    return was < 1e-3 ? 1 : Math.max(0, Math.min(1, now / was));
+  });
+  const straighten = (by, piece, along, keep) => { const bend = arc(along, piece); return norm(mul(by, mul(between(one, bend, keep), conj(bend)))); };
+  const mean = (a, b) => add(mulS(a, 0.75), mulS(b, 0.25)), all = [];
+  let at = out[0].t;
+  for (let i = 0; i < n; i++) {
+    const a = sub(half[i].t, rest[i].t), b = sub(end(i), half[i].t);
+    const first = straighten(i ? between(turn[i], turn[i - 1], 0.25) : turn[0], a, i ? mean(line[i], line[i - 1]) : line[i], left[i]);
+    const second = straighten(i + 1 < n ? between(turn[i], turn[i + 1], 0.25) : turn[i], b, i + 1 < n ? mean(line[i], line[i + 1]) : line[i], left[i]);
+    all[i] = { q: norm(mul(first, rest[i].q)), t: at };
+    at = add(at, rot(first, a));
+    all[n + i] = { q: norm(mul(second, half[i].q)), t: at };
+    at = add(at, rot(second, b));
+  }
+  return all;
+}
 export const math = { v3, q4, add, sub, mulS, dot, cross, len, mul, conj, norm, rot, arc };
 
 const N = 6;

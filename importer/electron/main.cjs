@@ -165,6 +165,31 @@ function savePhysics(slots, slot, physics) {
   }
 }
 
+// What the ViceDynamics that is there can do. there: it is; smooth: it moves a tail on twelve bones; fresh: it reads the files of new characters.
+function dynamics() {
+  const file = path.join(settings.vodkaFolder(), "mods", "ViceDynamics.asi");
+  if (!settings.isFile(file)) return { there: settings.isFile(path.join(settings.vodkaFolder(), "mods", "VicePhysics.asi")), smooth: false, fresh: false };
+  const bytes = fs.readFileSync(file);
+  return { there: true, smooth: bytes.includes("six more bones in between"), fresh: bytes.includes("ViceDynamics\\New Characters") };
+}
+// The same text for a new character: mods\\ViceDynamics\\New Characters, under the name of its .character FILE. NOW: the file's
+// new name, when it gets another one. Only our own texts are taken away; one written by hand is kept as .bak.
+const newTextOf = (file) => path.join(settings.vodkaFolder(), "mods", "ViceDynamics", "New Characters", `${path.basename(file).replace(/\.character$/i, "")}.txt`);
+function saveNewPhysics(file, physics) {
+  const to = newTextOf(file), good = typeof physics === "string" && physics && physics.length <= 8192;
+  if (settings.isFile(to)) {
+    if (!fs.readFileSync(to, "utf8").includes("Written by the importer")) {
+      if (!good) return;
+      fs.renameSync(to, `${to}.bak`);
+    } else if (!good) return fs.rmSync(to);
+  }
+  if (good) fs.mkdirSync(path.dirname(to), { recursive: true }), fs.writeFileSync(to, physics);
+}
+function renameNewPhysics(file, now) {
+  const from = newTextOf(file), to = newTextOf(now);
+  if (from !== to && settings.isFile(from) && !settings.isFile(to)) fs.renameSync(from, to);
+}
+
 function gameRuns() {
   const running = spawnSync("tasklist", ["/fo", "csv", "/nh"], { windowsHide: true, encoding: "utf8", timeout: 15000 });
   if (running.status !== 0) throw new Error("Windows didn't say whether the game is running, so nothing was saved.");
@@ -176,7 +201,11 @@ function savedCharacters(change) {
   if (!change) return { characters: characters.list(settings.folder()) };
   if (busy) throw new Error("Something is still being installed. Rename it when that's done.");
   if (gameRuns()) throw new Error("Close the game first, then rename.");
-  return { characters: characters.rename(settings.folder(), String(change.file), change.name, path.join(process.env.CHARACTERSWAP_WORK, "places.json")) };
+  const before = new Set(characters.list(settings.folder()).map((c) => c.file));
+  const after = characters.rename(settings.folder(), String(change.file), change.name, path.join(process.env.CHARACTERSWAP_WORK, "places.json"));
+  const now = after.find((c) => !before.has(c.file));
+  if (now) renameNewPhysics(String(change.file), now.file);
+  return { characters: after };
 }
 
 // The settings of the game's ViceDynamics menu. Kerosene keeps them as "page/label=number" and writes them anew whenever one is
@@ -241,6 +270,7 @@ async function game(sender, { action, name, bytes, own, body, replace, slot, phy
     }
     const result = await runInstall(args, (step) => sender.isDestroyed() || sender.send("game-step", step), action === "character" ? MAKE : INSTALL);
     if (action !== "character" && !result.error && result.status && result.status.slots) savePhysics(result.status.slots, action === "install" ? slot : null, physics);
+    if (action === "character" && !result.error && result.file) saveNewPhysics(result.file, physics);
     return result;
   } catch (e) {
     return { error: e.message };
@@ -535,6 +565,7 @@ app.whenReady().then(() => {
     }),
   );
   ipcMain.handle("characters", (_e, change) => orError(async () => savedCharacters(change)));
+  ipcMain.handle("dynamics", () => orError(async () => dynamics()));
   ipcMain.handle("physics", (_e, changes) => orError(async () => physicsSettings(changes)));
 
   settings.handle(ipcMain, findBlender);

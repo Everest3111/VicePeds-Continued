@@ -7,7 +7,8 @@
 import * as THREE from "three";
 import { SLOTS, SLOT } from "./bonemap.js";
 import { rest } from "./skeleton.js";
-import { layParts, partWeights, settingsText } from "./moving.js";
+import { layParts, partWeights, settingsText, HALVES, PART } from "./moving.js";
+import { layEyes, LIDS } from "./eyes.js";
 import { isMissing, placeJoints, splitsFor, split, toShare } from "./placing.js";
 
 const SPINE = ["SKEL_Spine_Root", "SKEL_Spine0", "SKEL_Spine1", "SKEL_Spine2", "SKEL_Spine3", "SKEL_Spine4", "SKEL_Spine5", "SKEL_Spine6"];
@@ -38,7 +39,8 @@ export function resetSource(src) {
 }
 
 // A mesh's vertices and normals as drawn right now, in world space.
-export function bakeMesh(mesh, withNormals) {
+// SHAPES: names of blend shapes. MOVED then says how far each of them moves a point, for the points that any of them moves.
+export function bakeMesh(mesh, withNormals, shapes = null) {
   mesh.updateMatrixWorld(true);
   const g = mesh.geometry;
   const P = g.attributes.position;
@@ -49,13 +51,23 @@ export function bakeMesh(mesh, withNormals) {
   const zero = new Uint8Array(n);
   const v = new THREE.Vector3();
   const nm = new THREE.Matrix3();
+  const morph = (shapes || []).map((s) => g.morphAttributes.position?.[mesh.morphTargetDictionary?.[s]]), moved = new Map();
+  const shift = (i, m) => morph.forEach((a, k) => {
+    if (!a) return;
+    v.fromBufferAttribute(a, i);
+    if (!g.morphTargetsRelative) v.set(v.x - P.getX(i), v.y - P.getY(i), v.z - P.getZ(i));
+    if (v.lengthSq() < 1e-16) return;
+    if (!moved.has(i)) moved.set(i, []);
+    moved.get(i)[k] = v.clone().applyMatrix3(new THREE.Matrix3().setFromMatrix4(m));
+  });
   if (!mesh.isSkinnedMesh) {
     nm.getNormalMatrix(mesh.matrixWorld);
     for (let i = 0; i < n; i++) {
       v.fromBufferAttribute(P, i).applyMatrix4(mesh.matrixWorld).toArray(pos, i * 3);
       if (N) v.fromBufferAttribute(N, i).applyMatrix3(nm).normalize().toArray(nrm, i * 3);
+      shift(i, mesh.matrixWorld);
     }
-    return { pos, nrm, zero };
+    return { pos, nrm, zero, moved };
   }
   const sk = mesh.skeleton;
   const B = sk.bones.map((b, i) => new THREE.Matrix4().multiplyMatrices(b ? b.matrixWorld : new THREE.Matrix4(), sk.boneInverses[i]).elements);
@@ -85,12 +97,13 @@ export function bakeMesh(mesh, withNormals) {
     }
     m.premultiply(post).multiply(pre);
     v.fromBufferAttribute(P, i).applyMatrix4(m).toArray(pos, i * 3);
+    shift(i, m);
     if (N) {
       nm.getNormalMatrix(m);
       v.fromBufferAttribute(N, i).applyMatrix3(nm).normalize().toArray(nrm, i * 3);
     }
   }
-  return { pos, nrm, zero };
+  return { pos, nrm, zero, moved };
 }
 
 const worldPos = (o) => o.getWorldPosition(new THREE.Vector3());
@@ -437,8 +450,30 @@ export function fit(src, map, target, options = {}) {
         part.games = part.def.bones.map(gi);
         if (part.games.some((g) => g === undefined)) throw new FitError(`This game skeleton has no spare bones for: ${part.def.label.toLowerCase()} (${id}).`);
         part.games.forEach((g, i) => { newPos[g] = part.joints[i].clone(); movingBones.add(g); });
+        const between = part.halves ? HALVES.map(gi) : [];
+        if (!between.length || between.some((g) => g === undefined)) continue;
+        between.forEach((g, i) => { newPos[g] = part.halves[i].clone(); movingBones.add(g); });
+        part.skinAt = between.flatMap((_, i) => [part.at[i], ((i + 0.5) / 6) * part.whole]);
+        part.skinGames = between.flatMap((g, i) => [part.games[i], g]);
       }
     }
+    // Eyes: only on a head of the model's own; a body from the game already uses these bones for its teeth.
+    let eyes = null;
+    const gameFace = src.bones.some((b) => /(^|[:|])FB_Teeth_/i.test(b.name));
+    if (options.moving && !gameFace) {
+      eyes = layEyes({ src, choice: options.blink, report, balls: { left: options.moving.get("L.eye"), right: options.moving.get("R.eye") },
+        place: (i) => (i === "head" ? newPos[gi("SKEL_Head")] : Jb(i)), deltas: (mesh, names) => bakeMesh(mesh, false, names).moved,
+        holds: (mesh, v, bone) => {
+          const { skinIndex: SI, skinWeight: SW } = mesh.geometry.attributes;
+          let sum = 0;
+          for (let c = 0; c < 4; c++) if (SW.getComponent(v, c) && boneIndex.get(mesh.skeleton.bones[SI.getComponent(v, c)]) === bone) sum += SW.getComponent(v, c);
+          return sum;
+        } });
+      const nameOf = (role) => (LIDS[role] || PART.get(role === "left" ? "L.eye" : "R.eye").bones)[0];
+      if (eyes && eyes.bones.some((b) => gi(nameOf(b.role)) === undefined)) eyes = null;
+      for (const b of eyes ? eyes.bones : []) (b.name = nameOf(b.role)), (b.game = gi(b.name)), (newPos[b.game] = b.at.clone()), movingBones.add(b.game);
+    }
+    const eyeGame = new Map(eyes ? eyes.bones.map((b) => [b.role, b.game]) : []);
     const outBones = [];
     const byName = new Map();
     const root = new THREE.Group();
@@ -537,7 +572,7 @@ export function fit(src, map, target, options = {}) {
         acc.length = 0;
         const add = (i, w) => {
           const r = resolved[i];
-          if (r.part) partWeights(p, r.part, r.part.games, acc, w);
+          if (r.part) partWeights(p, r.part, r.part.skinGames || r.part.games, acc, w);
           else if (r.chain) chainWeights(p, chains[r.chain].joints, chains[r.chain].bones, acc, w);
           else acc.push([r.g, w]);
         };
@@ -553,6 +588,12 @@ export function fit(src, map, target, options = {}) {
         if (!acc.length) {
           zeroCount++;
           acc.push([nearestAnchor(p), 1]);
+        }
+        const seen = eyes && eyes.shares.get(mesh)?.get(v);
+        if (seen) {
+          const mine = Object.entries(seen).filter(([role]) => eyeGame.has(role)), of = Math.min(1, mine.reduce((s, [, w]) => s + w, 0)), sum = acc.reduce((s, [, w]) => s + w, 0) || 1;
+          acc.forEach((a) => (a[1] *= (1 - of) / sum));
+          for (const [role, w] of mine) acc.push([eyeGame.get(role), w]);
         }
         // Merge, keep the 4 largest, normalise.
         const merged = new Map();
@@ -593,7 +634,7 @@ export function fit(src, map, target, options = {}) {
       boneMap: Object.fromEntries([...map].map(([slot, i]) => [slot, src.bones[i].name])),
       ...(placed.size ? { placed: [...placed.keys()] } : {}),
     };
-    const physics = settingsText({ parts: laid.parts, // the hips stay where the game has them (tools/zdd/skeleton.py, KEEP)
+    const physics = settingsText({ parts: laid.parts, eyes, // the hips stay where the game has them (tools/zdd/skeleton.py, KEEP)
       at: (n) => (n === "SKEL_Pelvis" ? gp(n) : newPos[gi(n)]), target: target.kind, name: src.name || src.fileName });
     if (physics) root.userData.characterswap.vicephysics = physics;
     // Where each joint ended up, and how to say a place as a share of the height (for placing by hand).
@@ -602,7 +643,7 @@ export function fit(src, map, target, options = {}) {
     const share = (p) => toShare(p, height, target.feetY, rootZ);
     const restLocal = new Map(outBones.map((b) => [b.name, b.quaternion.clone()]));
     const restPos = new Map(outBones.map((b) => [b.name, b.position.clone()]));
-    return { root, bones: byName, skeleton, meshes, report, height, half: wide * k, restLocal, restPos, anchors: [...anchors.keys()], joints, share, added, physics, parts: laid.parts };
+    return { root, bones: byName, skeleton, meshes, report, height, half: wide * k, restLocal, restPos, anchors: [...anchors.keys()], joints, share, added, physics, parts: laid.parts, eyes: eyes && eyes.bones };
   } finally {
     // Leave the original standing upright at the fitted size, but unposed.
     const keep = { p: src.norm.position.clone(), q: src.norm.quaternion.clone(), s: src.norm.scale.clone() };

@@ -2,6 +2,7 @@
 // the loaded model, in place of the colours its file lost.
 import * as THREE from "three";
 import { studyImage } from "./look.js";
+import { loadPicture, matchPictures, nearPictures } from "./materials.js";
 
 // A clear layer over something, such as the glass of a pair of goggles. The game draws everything solid, so a layer
 // like this would hide what is under it.
@@ -87,6 +88,107 @@ export async function applyFix(src, result) {
     m.dispose();
   }
   return changed.size;
+}
+
+// A clear dome over an eye that is only there to shine. Its file often says neither that it's clear nor has a picture for it,
+// so its name has to do. The game would draw it solid, and the eye would be gone.
+const SHINE = /^(eyes?|m|mat|material)?(specular|cornea|(eyes?)(shine|shiny|gloss|glossy|reflect|reflection|reflections))(eyes?|l|r|left|right|mat|material)?\d*$/;
+export const isShine = (m) => !!m && !hasPicture(m) && SHINE.test(String(m.name || "").toLowerCase().replace(/[^a-z0-9]/g, ""));
+
+// GEO without what the groups with the numbers in OUT draw, points and all.
+function without(geo, out) {
+  const made = new THREE.BufferGeometry(), keep = [], stay = [...new Set(geo.groups.map((g) => g.materialIndex))].filter((i) => !out.has(i));
+  const number = (i) => i - [...out].filter((o) => o < i).length;
+  for (const g of geo.groups) {
+    if (!stay.includes(g.materialIndex)) continue;
+    made.addGroup(keep.length, g.count, number(g.materialIndex));
+    for (let i = g.start; i < g.start + g.count; i++) keep.push(geo.index ? geo.index.getX(i) : i);
+  }
+  const place = new Map(), from = [];
+  const order = keep.map((v) => {
+    if (!place.has(v)) place.set(v, from.push(v) - 1);
+    return place.get(v);
+  });
+  const pick = (a) => {
+    const n = a.itemSize, array = new a.array.constructor(from.length * n);
+    from.forEach((v, i) => { for (let k = 0; k < n; k++) array[i * n + k] = a.array[v * n + k]; });
+    return new a.constructor(array, n, a.normalized);
+  };
+  for (const [key, a] of Object.entries(geo.attributes)) made.setAttribute(key, pick(a));
+  for (const [key, list] of Object.entries(geo.morphAttributes)) made.morphAttributes[key] = list.map((a) => Object.assign(pick(a), { name: a.name }));
+  made.morphTargetsRelative = geo.morphTargetsRelative;
+  if (geo.index) made.setIndex(order);
+  made.name = geo.name;
+  return made;
+}
+
+// Parts the character does without: src.out is the list of their materials. They can come back, so the whole meshes are kept
+// in src.whole: mesh -> { geometry, slots: its materials, out: the numbers of those left out, many: does it have a list of them }.
+function cut(src, mesh) {
+  const w = src.whole.get(mesh), stay = w.slots.filter((_, i) => !w.out.has(i));
+  mesh.visible = stay.length > 0;
+  if (!stay.length) return;
+  mesh.geometry = w.out.size ? without(w.geometry, w.out) : w.geometry;
+  mesh.material = w.many ? stay : stay[0];
+}
+function change(src, material, leave) {
+  src.whole ||= new Map(src.meshes.map((m) => [m, { geometry: m.geometry, slots: [].concat(m.material), out: new Set(), many: Array.isArray(m.material) }]));
+  for (const [mesh, w] of src.whole) {
+    // Other pictures may have been put on meanwhile.
+    const now = [].concat(mesh.material);
+    if (mesh.visible) w.slots.map((_, i) => i).filter((i) => !w.out.has(i)).forEach((i, k) => (w.slots[i] = now[k] || w.slots[i]));
+    let touched = false;
+    w.slots.forEach((m, i) => {
+      if (m === material && leave !== w.out.has(i)) touched = !!(leave ? w.out.add(i) : w.out.delete(i));
+    });
+    if (touched) cut(src, mesh);
+  }
+  src.meshes = [...src.whole.keys()].filter((m) => src.whole.get(m).out.size < src.whole.get(m).slots.length);
+  src.out = [...new Set([...src.whole.values()].flatMap((w) => [...w.out].map((i) => w.slots[i])))];
+}
+// Can MATERIAL's part be left out? Not when nothing else would remain, or when the file keeps its points in a mixed form.
+export function canLeave(src, material) {
+  if (!src.meshes.some((mesh) => [].concat(mesh.material).some((m) => m !== material))) return false;
+  return src.meshes.every((mesh) => !Array.isArray(mesh.material) || !mesh.material.includes(material) || Object.values(mesh.geometry.attributes).every((a) => !a.isInterleavedBufferAttribute));
+}
+export const leaveOut = (src, material) => canLeave(src, material) && (change(src, material, true), true);
+export const bringBack = (src, material) => change(src, material, false);
+
+// Leaves the shine of the eyes out of a model just read. Returns the names of what is gone.
+export function leaveShine(src) {
+  const shine = [...new Set(src.meshes.flatMap((mesh) => [].concat(mesh.material)))].filter(isShine);
+  return shine.filter((m) => leaveOut(src, m)).map((m) => m.name);
+}
+
+// Pictures for materials that have none, from the files beside the model, by name and only where the name says it clearly.
+// Returns how many materials got one.
+export async function dressBare(root, files, modelName, bottom) {
+  const bare = new Map(); // material -> its names
+  root.traverse((o) => {
+    if (!o.isMesh || !o.geometry?.attributes.uv) return;
+    for (const m of [].concat(o.material)) {
+      if (!m?.color || hasPicture(m) || isGlass(m) || isShine(m)) continue;
+      const { r, g, b } = m.color;
+      if (Math.min(r, g, b) <= 0.3 || Math.max(r, g, b) - Math.min(r, g, b) >= 0.05) continue; // it has a colour of its own
+      const names = bare.get(m) || bare.set(m, new Set([m.name])).get(m);
+      if (![].concat(o.material)[1]) names.add(o.name);
+    }
+  });
+  const list = [...bare.keys()];
+  const match = matchPictures(nearPictures(files, modelName), list.map((m, id) => ({ id, names: [...bare.get(m)], bare: true })), true);
+  const read = new Map(), get = (f, colour) => (read.has(f) ? read : read.set(f, loadPicture(f, colour))).get(f);
+  let done = 0;
+  for (const [id, { colour, normal }] of match.parts) {
+    const m = list[id], [c, n] = await Promise.all([colour && get(colour, true), normal && get(normal, false)]);
+    if (!c) continue;
+    for (const t of [c, n]) if (t) (t.flipY = bottom), (t.needsUpdate = true);
+    m.map = c;
+    m.color.setRGB(1, 1, 1);
+    if (n && !m.normalMap) m.normalMap = n;
+    m.needsUpdate = true;
+    done++;
+  }
+  return done;
 }
 
 // Takes the clear layers off the model. Returns their names.

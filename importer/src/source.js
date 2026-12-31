@@ -4,6 +4,7 @@ import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { plainParts } from "./look.js";
 import { OTHER_EXT, readOther } from "./formats.js";
+import { dressBare, fromBottom, leaveShine } from "./textures.js";
 import { TGALoader } from "three/addons/loaders/TGALoader.js";
 
 export const MODEL_EXT = /\.(fbx|glb|gltf|vrm|obj|dae|stl|ply|3ds|usdz)$/i;
@@ -125,6 +126,9 @@ export async function loadFiles(files, host) {
   }
   if (pending) await Promise.race([idle, new Promise((r) => setTimeout(r, 30000))]);
   if (finish) await finish();
+  // Many files don't say which pictures they use, or say it with a path that is gone.
+  const dressed = await dressBare(root, beside, main.name.replace(/\.[^.]+$/, ""), fromBottom({ format: ext.toUpperCase() })).catch(() => 0);
+  if (dressed) notes = [...notes, { level: "ok", text: `Found pictures for ${dressed} material${dressed === 1 ? "" : "s"} beside the model, by name` }];
   setTimeout(() => blobs.forEach((u) => URL.revokeObjectURL(u)), 60000);
   return { root, animations, path, fileName: main.name, format: ext.toUpperCase(), size: main.size, missing: [...missing], notes };
 }
@@ -154,8 +158,10 @@ export function describeSource(loaded) {
   norm.add(root);
   norm.updateMatrixWorld(true);
 
-  const meshes = [];
-  root.traverse((o) => o.isMesh && o.geometry && o.geometry.attributes.position && meshes.push(o));
+  const parts = { meshes: [] };
+  root.traverse((o) => o.isMesh && o.geometry && o.geometry.attributes.position && parts.meshes.push(o));
+  const shine = leaveShine(parts), meshes = parts.meshes;
+  const notes = [...(loaded.notes || []), ...(shine.length ? [{ level: "info", text: `Left out ${shine.join(", ")}: a clear layer that only makes the eyes shine, which the game would draw solid. Fix textures brings it back` }] : [])];
   const boneSet = new Set();
   root.traverse((o) => o.isBone && boneSet.add(o));
   for (const m of meshes) if (m.isSkinnedMesh) m.skeleton.bones.forEach((b) => b && boneSet.add(b));
@@ -213,7 +219,9 @@ export function describeSource(loaded) {
     size: loaded.size,
     missing: loaded.missing,
     animations: loaded.animations,
-    notes: loaded.notes?.length ? loaded.notes : undefined,
+    notes: notes.length ? notes : undefined,
+    whole: parts.whole,
+    out: parts.out || [],
     root,
     norm,
     meshes,

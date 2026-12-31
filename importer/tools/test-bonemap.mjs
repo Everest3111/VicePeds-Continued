@@ -61,6 +61,17 @@ const result = autoMap(rig);
 if (result.size !== 49 || new Set(result.values()).size !== 49 || result.get("hips") !== 1 ||
     !bip[result.get("R.ring3")]?.startsWith("Bip_Ring_2_R_")) throw Error("Indexed Bip mapping failed");
 console.log("49 indexed Bip joints mapped without duplicates");
+// "Left leg" over "Left knee": the leg is the thigh. With a thigh of its own the leg stays the calf.
+{
+  const joints = (list) => list.map(([name, parent]) => ({ name, parent, depth: parent < 0 ? 0 : 1 + parent, children: [], weight: 1 }));
+  const cats = ["Left", "Right"].flatMap((s, k) => [[`${s}_leg`, 0], [`${s}_knee`, 1 + 3 * k], [`${s}_ankle`, 2 + 3 * k]]);
+  const a = autoMap(joints([["Hips", -1], ...cats]));
+  const b = autoMap(joints([["Hips", -1], ["LeftUpLeg", 0], ["LeftLeg", 1], ["LeftFoot", 2]]));
+  const c = autoMap(joints([["Hips", -1], ["Left_leg", 0], ["Left_ankle", 1]]));
+  if (a.get("L.thigh") !== 1 || a.get("L.calf") !== 2 || a.get("L.foot") !== 3 || a.get("R.thigh") !== 4 || a.get("R.calf") !== 5 || a.get("R.foot") !== 6 ||
+      b.get("L.thigh") !== 1 || b.get("L.calf") !== 2 || c.has("L.thigh") || c.get("L.calf") !== 1) throw Error("leg and knee mapping failed");
+  console.log("a leg above a knee is a thigh");
+}
 // Check glTF node associations for both VRM formats with anonymous source names.
 const { loadFiles } = await import("../src/source.js");
 for (const extensions of [

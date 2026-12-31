@@ -1,7 +1,8 @@
 // Tails, ears and hair for ViceDynamics, a plugin that moves them in the game. The game's body has spare bones that no
 // animation uses: these are set along the model's own tail, ears and hair, and carry their skin. Only for a character
-// with its own skeleton (in Jason's or Lucia's place): everybody else shares one, where those bones stand elsewhere.
+// with its own skeleton: a new one, or one in Jason's or Lucia's place with its own proportions.
 import * as THREE from "three";
+import { LIDS } from "./eyes.js";
 
 // bones: the game's spare bones from root to tip. at: where along the part each one goes (0 root, 1 tip).
 // down, side: how far the part may swing down and to its side, in degrees, before it would go into the body.
@@ -15,7 +16,12 @@ export const MOVING = [
   { id: "L.hair", label: "Left side hair", kind: "side", under: "head", bones: ["BM_L_Mastoid2"], tags: ["9EE1"], at: [0], down: 18, side: 15 },
   { id: "R.hair", label: "Right side hair", kind: "side", under: "head", bones: ["BM_R_Mastoid2"], tags: ["4052"], at: [0], down: 18, side: 15 },
   { id: "front", label: "Front hair", kind: "lock", under: "head", bones: ["EarRig_L_Top", "EarRig_R_Top"], tags: ["5766", "7CE0"], at: [0, 0.5], down: 20, side: 30 },
+  // The eyeballs turn; what the lids do is in eyes.js.
+  { id: "L.eye", label: "Left eye", kind: "eye", role: "left", under: "head", bones: ["FB_Teeth_L_Incisor01_Top"], tags: ["EC39"] },
+  { id: "R.eye", label: "Right eye", kind: "eye", role: "right", under: "head", bones: ["FB_Teeth_R_Incisor01_Top"], tags: ["77AA"] },
 ];
+// Six more for the tail, one in the middle of each piece: a curved tail bends smoothly with them.
+export const HALVES = ["BM_L_NeckBack0", "BM_L_Top_Breast", "BM_R_Top_Breast", "PH_L_Breast", "PH_R_Breast", "BM_pelvisRearLo"];
 export const PART = new Map(MOVING.map((m) => [m.id, m]));
 
 const words = (name) => String(name).split(/[:|]/).pop().replace(/^mixamorig\d*_?/i, "").replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase().replace(/[^a-z]+/g, " ").trim().split(" ");
@@ -25,6 +31,7 @@ function guess(name) {
   const w = all.filter((x) => !["l", "r", "left", "right", "bone", "def", "root", "base", "main", "upper", "lower", "j", "sec", "c"].includes(x)).join("");
   if (/^tails?$/.test(w)) return "tail";
   if (/^ears?$/.test(w)) return side ? `${side}.ear` : null;
+  if (/^(adj)?(face)?eye(ball)?s?$/.test(w)) return side ? `${side}.eye` : null;
   if (!side && /^(mane|manehead|headmane|hairs?|headhair|hairhead|ponytail|backhair|hairback|maneback)$/.test(w)) return "mane";
   if (side && /^(hairs?|sidehair|hairside|pigtail|twintail)$/.test(w)) return `${side}.hair`;
   if (/^(fronthair|hairfront|bangs?|fringe|forelock)$/.test(w)) return "front";
@@ -52,12 +59,18 @@ const along = (pts, L, s) => {
   for (let i = 1; i < pts.length; i++) if (s <= L[i] || i === pts.length - 1) return pts[i - 1].clone().lerp(pts[i], THREE.MathUtils.clamp((s - L[i - 1]) / Math.max(1e-9, L[i] - L[i - 1]), 0, 1));
   return pts[0].clone();
 };
+// ViceDynamics takes a bone in between only within 45 % of its piece's length from the middle, and all six or none.
+const near = (p, a, b) => {
+  const middle = a.clone().add(b).multiplyScalar(0.5);
+  return middle.clone().add(p.sub(middle).clampLength(0, a.distanceTo(b) * 0.4));
+};
 const lengths = (pts) => pts.reduce((L, p, i) => (i ? [...L, L[i - 1] + p.distanceTo(pts[i - 1])] : [0]), []);
 
 // Lays each part's line through the model's own bones, posed as they stand now, on to the end of its skin.
 // parent: each source bone's parent. place(i): where bone i is. skin: [{ pos, bones(v, add) }], every mesh's points and what holds them.
 // Returns { parts, partOf } with partOf[i] = the part that source bone i belongs to, or null.
-export function layParts({ moving, parent, place, skin, body, report }) {
+export function layParts({ moving: chosen, parent, place, skin, body, report }) {
+  const moving = new Map([...chosen].filter(([id]) => PART.get(id).kind !== "eye"));
   const root = new Map([...moving].map(([id, i]) => [i, id]));
   const partId = parent.map((_, i) => {
     for (let k = i; k >= 0; k = parent[k]) {
@@ -109,8 +122,8 @@ export function layParts({ moving, parent, place, skin, body, report }) {
       report.push({ level: "warn", text: `${def.label}: ${(whole * 100).toFixed(0)} cm long, too ${whole < most ? "short" : "long"} to move` });
       continue;
     }
-    const at = def.at.map((a) => a * whole);
-    parts.set(id, { def, pts, L, whole, at, joints: at.map((s) => along(pts, L, s)), tip: along(pts, L, whole), from: place(first) });
+    const at = def.at.map((a) => a * whole), joints = at.map((s) => along(pts, L, s));
+    parts.set(id, { def, pts, L, whole, at, joints, tip: along(pts, L, whole), from: place(first), halves: def.kind === "tail" ? HALVES.map((_, i) => near(along(pts, L, ((i + 0.5) / 6) * whole), joints[i], joints[i + 1] || joints[i].clone().multiplyScalar(2).sub(joints[i - 1]))) : null });
     report.push({ level: "info", text: `${def.label}: ${(whole * 100).toFixed(0)} cm, moves with ViceDynamics` });
   }
   return { parts, partOf: partId.map((id) => (id && parts.get(id)) || null) };
@@ -118,6 +131,7 @@ export function layParts({ moving, parent, place, skin, body, report }) {
 
 // Which of the part's joints hold a point: a soft step a third of the shorter piece either side of every joint.
 export function partWeights(p, part, games, out, weight) {
+  const spots = part.skinAt || part.at, soft = part.skinAt ? 2 : 3; // with the bones in between: a step over the whole half piece
   let best = Infinity, s = 0;
   const a = new THREE.Vector3(), b = new THREE.Vector3();
   for (let i = 1; i < part.pts.length; i++) {
@@ -126,10 +140,10 @@ export function partWeights(p, part, games, out, weight) {
     const d = b.addScaledVector(a, -t).lengthSq();
     if (d < best) (best = d), (s = part.L[i - 1] + t * (part.L[i] - part.L[i - 1]));
   }
-  let w = part.at.map((_, i) => (i ? 0 : 1));
-  for (let i = 1; i < part.at.length; i++) {
-    const r = Math.min(part.at[i] - part.at[i - 1], (part.at[i + 1] ?? part.whole) - part.at[i]) / 3;
-    const x = THREE.MathUtils.smoothstep(s, part.at[i] - r, part.at[i] + r);
+  let w = spots.map((_, i) => (i ? 0 : 1));
+  for (let i = 1; i < spots.length; i++) {
+    const r = Math.min(spots[i] - spots[i - 1], (spots[i + 1] ?? part.whole) - spots[i]) / soft;
+    const x = THREE.MathUtils.smoothstep(s, spots[i] - r, spots[i] + r);
     w = w.map((q) => q * (1 - x));
     w[i] += x;
   }
@@ -138,10 +152,10 @@ export function partWeights(p, part, games, out, weight) {
 
 // What ViceDynamics has to know about this character, as the text file it reads. at: where the game's bones are now.
 // Its axes are the skeleton file's: x to the character's left, y backwards, z up; metres.
-export function settingsText({ parts, at, target, name }) {
-  if (!parts.size) return "";
+export function settingsText({ parts, eyes, at, target, name }) {
+  if (!parts.size && !eyes) return "";
   const rel = (p, from) => [p.x - from.x, -(p.z - from.z), p.y - from.y].map((x) => (Math.abs(x) < 5e-5 ? 0 : x).toFixed(4)).join(" ");
-  const out = ["# Where this character's tail, ears and hair are, for ViceDynamics. Written by the importer when it was installed.",
+  const out = ["# Where this character's tail, ears, hair and eyes are, for ViceDynamics. Written by the importer when it was installed.",
     "# Lengths in metres: x to the character's left, y backwards, z up.",
     "version 1", `who ${target === "female" ? "lucia" : "jason"}`, `name ${String(name).replace(/[\r\n]+/g, " ").slice(0, 80)}`];
   for (const { def, joints, tip } of parts.values()) {
@@ -153,6 +167,11 @@ export function settingsText({ parts, at, target, name }) {
     // Hidden, it goes to a point in the hips.
     const hips = at("SKEL_Pelvis"), ahead = Math.hypot(joints[0].x - hips.x, joints[0].z - hips.z);
     out.push(`tail ${rel(joints[0], hips)}  ${rel(joints[5], hips)}  ${ahead.toFixed(4)} ${(hips.y - joints[0].y).toFixed(4)}`);
+  }
+  const way = (v) => [v.x, -v.z, v.y].map((x) => (Math.abs(x) < 5e-5 ? 0 : x).toFixed(4)).join(" ");
+  for (const { role, at: spot, ways } of eyes ? eyes.bones : []) {
+    const ball = MOVING.find((m) => m.role === role);
+    out.push([ball ? `eye ${role} ${ball.tags[0]}` : `lids ${role} ${LIDS[role][1]}`, rel(spot, at("SKEL_Head")), ...ways.map(way)].join("  "));
   }
   return out.join("\n") + "\n";
 }

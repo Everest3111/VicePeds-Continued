@@ -175,6 +175,19 @@ export function autoMap(bones, target) {
   take("hips", (c) => c.part === "hips");
   take("neck", (c) => c.part === "neck");
   take("head", (c) => c.part === "head");
+  // "Left leg" above "Left knee", as many VRChat avatars have it: there the leg is the thigh and the knee the calf.
+  for (const s of ["L", "R"]) {
+    const of = (part) => candidates.filter((k) => info[k].side === s && info[k].part === part && ![...map.values()].includes(k));
+    if (map.has(`${s}.thigh`) || map.has(`${s}.calf`) || of("thigh").length) continue;
+    const under = (k, top) => {
+      for (let p = bones[k].parent; p >= 0; p = bones[p].parent) if (p === top) return true;
+      return false;
+    };
+    const calves = of("calf"), top = calves.find((k) => calves.some((c) => under(c, k)));
+    if (top === undefined) continue;
+    map.set(`${s}.thigh`, top);
+    map.set(`${s}.calf`, calves.find((c) => under(c, top)));
+  }
   for (const s of ["L", "R"]) for (const [part] of PARTS) take(`${s}.${part}`, (c) => c.side === s && c.part === part);
 
   // A spine of numbered bones with no other names (Blender Rigify, Meshy): spine is the hips, the last one the head,
