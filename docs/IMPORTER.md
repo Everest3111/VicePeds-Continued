@@ -25,14 +25,15 @@ Without Python you can still look at a model, test it and export it. Only **Inst
 2. **Drop your character in.** FBX, GLB, OBJ, Blender files and more. Textures beside the model are found by themselves.
 3. **Check the bones** at the right. The bar should be full. Click a name to pick another bone.
 4. **Pick the skeleton** at the top: male for Jason's place, female for Lucia's.
-5. **Look under Fit** at the left. It says which tail, ears and hair it found: `Tail: 210 cm, moves with ViceDynamics`.
-6. **Press Test motion** (Space) and watch shoulders, elbows, knees and the tail.
+5. **Look under Fit** at the left. It says which tail, ears, hair and eyes it found: `Tail: 210 cm, moves with ViceDynamics`.
+6. **Press Test motion** (Space) and watch shoulders, elbows, knees, the tail and the eyes.
 7. **Close the game.** Then **Install…**, choose Jason or Lucia, leave **Keep the model's own proportions** on, and press **Install**. It takes some minutes.
 8. **Start the game.**
 
 **Back to normal** in the same window takes the character out again. Your save isn't touched.
 
-> **Save as new character** adds somebody new instead of replacing a lead. Tail, ears and hair don't move on such a character.
+> **Save as new character** adds somebody new instead of replacing a lead. Its tail, ears, hair and eyes move too, when ViceDynamics is in the `mods` folder. Without it they stay still.
+> Added ViceDynamics later? Save the character once more.
 
 ## Making a character with the dummies
 
@@ -62,8 +63,20 @@ where everything goes. Get them with **Save templates…** in the app. **Look at
 - They need weights, or nothing moves.
 - Any number of bones in a row works. A tail can be 20 cm to 3.5 m long, ears and hair 5 cm to 1.5 m.
 - A character with its own rig works too, when its bones have names like these. If one isn't found, pick it by hand in the bone list.
-- Up to 4 bones can hold one point. Bake shape keys in before you export, the game has none.
+- Up to 4 bones can hold one point. Bake shape keys in before you export, the game has none. Only the ones for the eyes are read (see below).
 - `.L` is the character's own left.
+
+## Eyes and blinking
+
+The importer finds them by itself on most avatars. You don't have to set anything up.
+
+| What | Where it comes from |
+| --- | --- |
+| Looking around | The eye bones, such as `LeftEye` or `Eye.L` |
+| Blinking | The shape that shuts the eyes, such as `EyeClosedLeft`, `eyeBlinkLeft` or `vrc.blink` |
+
+- **Test motion** shows both. If something looks wrong, choose the bones or the shape by hand at the right, under **Tail, ears, hair and eyes**, or turn it off there.
+- What it can't find stays still. The character is saved all the same.
 
 ## What else it can do
 
@@ -76,7 +89,7 @@ where everything goes. Get them with **Save templates…** in the app. **Look at
 | **Rename** | Gives a saved character another name in the game's list |
 | **Rig model** | Gives bones to a model that has none |
 
-**What it doesn't do yet:** moving eyes and faces, wings, and clothes to switch. Eyes need [a prepared model](https://github.com/Everest3111/ViceDynamics/blob/main/docs/MODELS.md#eyes-up-to-five-bones).
+**What it doesn't do yet:** facial expressions, wings, and clothes to switch. Expressions need a model prepared by hand: here is the guide for [facial expressions](https://github.com/Everest3111/ViceDynamics/blob/main/docs/MODELS.md#facial-expressions-bones-for-brows-cheeks-and-mouth).
 
 ## When something goes wrong
 
@@ -88,7 +101,7 @@ where everything goes. Get them with **Save templates…** in the app. **Look at
 | It won't install while the game runs | Close the game first |
 | Windows asks whether to run the program | It isn't signed. Its SHA-256 is on the release page |
 | Bones at the right are missing | Pick them by hand, or start from a dummy |
-| The tail is stiff in the game | Look for `tail found` in `ViceHook.log`. It works in Jason's or Lucia's place only |
+| The tail is stiff in the game | Look for `tail found` in `ViceHook.log`. If you added or updated ViceDynamics later, install or save the character once more |
 
 ## What is in it, and what isn't
 
