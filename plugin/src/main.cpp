@@ -2113,7 +2113,7 @@ void scriptMain() {
 }  // namespace
 
 // the Kerosene addon (API 1.0 calls only).
-KEROSENE_ADDON_MANIFEST("local.vicepeds", "VicePeds Continued", "1.1.1-rc1", 0);
+KEROSENE_ADDON_MANIFEST("local.vicepeds", "VicePeds Continued", "1.1.1", 0);
 extern "C" KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_info(KeroseneAddonInfoV1* out) {
     if (!out) return KEROSENE_BAD_ARG;
     out->abi_major = KEROSENE_ADDON_ABI_MAJOR;
@@ -2121,7 +2121,7 @@ extern "C" KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_info(KeroseneAdd
     out->flags = 0;
     snprintf(out->id, sizeof(out->id), "local.vicepeds");
     snprintf(out->name, sizeof(out->name), "VicePeds Continued");
-    snprintf(out->version, sizeof(out->version), "1.1.1-rc1");
+    snprintf(out->version, sizeof(out->version), "1.1.1");
     return KEROSENE_OK;
 }
 extern "C" KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_init(const KeroseneApiV1* api) {

@@ -151,7 +151,17 @@ def split(text, folder, own, shared, names, target="lucia"):
             seen.add(k)
             k = recs[k][1]
         return names.get(k, "")
-    worn = outfits(own)
+    worn, more, ready = outfits(own), set(), []  # MORE: outfits of the list that are hers by what is in them, READY: their pieces
+    if target == "lucia":
+        hers = lambda k: k in recs and k not in shared and (LEGS.search(base(k)) or wardrobe.WORN_F.search(base(k))) and (int(k, 16) in MENU or "player_story000_00" in base(k))  # noqa: E731
+        for p in text.split(ONE)[1:]:
+            one, k = [m[2] for m in PAIR.finditer(p)], re.search(r"<_0x65121749>0x([0-9A-F]{8})<", p)[1]
+            if any(base(x).startswith("mannequin") for x in one):
+                continue
+            if any(map(hers, one)):
+                more.add(k)
+            if k in more or int(k, 16) in MENU:
+                ready.append(one)
     take = {ALWAYS[target], *ALSO[target]} & shared  # the eyebrows and hands, see always()
     if target == "lucia":
         take |= {k for one in worn for k in one if k in shared and k in recs and LEGS.search(base(k))}
@@ -165,6 +175,12 @@ def split(text, folder, own, shared, names, target="lucia"):
     # a scene's tops that the menus offer as well: a black crop top showed under the sweater
     scene = re.compile(r"^cs_[a-z]+_(?:tanktop|tshirt|shirt(?!dress)|jacket|hoodie|sweatshirt)[a-z]*_fr1_" if target == "lucia" else r"$^")
     take = must | {k for k in offered if worn_re.search(base(k)) or scene.search(base(k))}
+    # and the clothes those outfits of the list wear: a bikini others wear too showed on her hips. They come last
+    # and get no item the shops sell; hats, glasses and jewellery stay as they are.
+    small = re.compile(r"(?:^|_)(?:hat|shades|specs|fingernails|toenails|piercings|bracelet|ring|necklace|earring|watch|helmet|gloves|shoes|boots|socks|scarf|belt|bag)")
+    wish = {k for one in ready for k in one if k in shared and k in recs and recs[k][1] != "00000000" and k not in names
+            and (LEGS.search(base(k)) or wardrobe.WORN_F.search(base(k))) and not small.search(base(k))} - take
+    take |= wish
     # The list can't grow: each copy goes over an item of the same layout that no outfit file names, no item has as its parent:
     # first another story character's, else one colour of a woman's shop trousers or skirt (she would show the real lead in that one).
     import array
@@ -215,7 +231,7 @@ def split(text, folder, own, shared, names, target="lucia"):
         if s in want:
             spare.setdefault(s, []).append((rank, k))
     new = {}
-    for k in sorted(take, key=lambda k: (k not in must, k)):
+    for k in sorted(take, key=lambda k: (k not in must, k in wish, k)):
         room = [x for x in spare.get(shape(k), ()) if k in must or x[0] < 10]
         if not room or min(room)[0] >= 10:  # the others wear another colour of the same thing that others wear anyway
             twin = sorted(x for x in shared if x in spans and x not in take and x not in names and recs[x][1] == recs[k][1])
@@ -273,6 +289,10 @@ def split(text, folder, own, shared, names, target="lucia"):
     # real Lucia stood in the mirror in a dress. shop_swatches.zmt names them; no mannequin wears one.
     mine, n = ids(own) | {k for k in ids("\n".join(lines)) if int(k, 16) in MENU}, 0
     head, *parts = "\n".join(lines).split(ONE)
+    if target == "lucia":  # and outfits no menu file names, as the Vintage Vice City Pack's: the others' underwear showed on her hips (seen
+        # in game). One with a garment that no outfit file of others names, and the menus offer or is her own, is hers.
+        print(f"  {len(more - mine)} more outfits of the list are hers by what is in them")
+        mine |= more
     for i, p in enumerate(parts):
         if re.search(r"<_0x65121749>0x([0-9A-F]{8})<", p)[1] in mine:
             continue
@@ -367,6 +387,29 @@ def only_always(text, target, carrier, nothing):
         if parent == carrier and k != ALWAYS[target] and i is not None:
             lines[i] = re.sub(r"0x[0-9A-Fa-f]{8}<", f"0x{nothing}<", lines[i])
             n += 1
+    return "\n".join(lines), n
+
+
+def net_alone(text, carrier, nothing):
+    """Her clothes stop drawing the character; the NET pieces alone do, as his eyebrows alone do for him. Shop mannequins wear
+    the clothes the leads buy, never these pieces. Returns it and how many changed."""
+    lines, n = text.split("\n"), 0
+    for k, (i, parent) in wardrobe.records(lines)[0].items():
+        if parent == carrier and i is not None:
+            lines[i] = re.sub(r"0x[0-9A-Fa-f]{8}<", f"0x{nothing}<", lines[i])
+            n += 1
+    # The pieces no longer switch off under trousers: underwear others wear too (E78D82F5, C864DD53) still asks for it, and nothing
+    # else draws her then (seen in game: the real body in two wardrobe outfits).
+    recs, off = wardrobe.records(lines)[0], 0
+    for kid in NET["lucia"]["items"]:
+        while recs[kid][1] != "00000000":
+            first, last = wardrobe.record(lines, kid)
+            for i in range(first, last):
+                if f"<_0x3EADDCD7>{NET_OFF}<" in lines[i]:
+                    lines[i], off = lines[i].replace(NET_OFF, "0x" + NO_KEY(NET_OFF[2:])), off + 1
+            kid = recs[kid][1]
+    if off != len(NET["lucia"]["items"]):
+        raise ValueError(f"{off} of her pieces switch off under trousers, not {len(NET['lucia']['items'])}")
     return "\n".join(lines), n
 
 

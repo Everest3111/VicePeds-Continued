@@ -14,6 +14,11 @@ HIS = ("BM_L_NeckBack0",)  # a piece of Jason's tail; on Lucia it carries clothe
 STRAND = 300  # the most triangles of a strand of hair
 
 
+def tail_there(ch):
+    """Whether that bone is a piece of the tail here: some points hang on it and on the tail's own bone beside it (a tail of twelve bones)."""
+    return any({"BM_L_NeckBack0", "Tuck_L_Tgt"} <= {b for b, w in inf if w > 0} for inf in ch.influences)
+
+
 def cloth(bone, his=False):
     if his and bone in HIS:
         return False

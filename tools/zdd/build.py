@@ -344,7 +344,7 @@ def main():
                 levels[level] = reduce.weld(ch, writer.Character)
         import twosided
         for level in levels:
-            print(f"  {level or 'base'}: insides of clothes, {twosided.twosided(levels[level], his=a.target == 'jason'):,} triangles")
+            print(f"  {level or 'base'}: insides of clothes, {twosided.twosided(levels[level], his=a.target == 'jason' or twosided.tail_there(levels[level])):,} triangles")
     if a.into == "head":  # its face data files are made for one vertex count
         ch = levels["+hi"]
         levels = dict.fromkeys(levels, ch)
@@ -608,6 +608,8 @@ def main():
             if a.target in story.NET:  # shown without any trousers too, in the shower
                 text, pieces = story.net(text, a.target, dress["carrier"])
                 print(f"  without trousers the character is drawn by {' and by '.join(pieces)}")
+                text, bare = story.net_alone(text, dress["carrier"], dress["nothing"])
+                print(f"  her clothes draw nothing now: {bare} items; the pieces above draw her alone")
             progress(26)
             text, dolls, given, lack = story.mannequins(text, game_text, taken, wardrobe.piece_names(a.kits), a.target)
             print(f"  mannequins: {dolls} outfits, {len(given)} items of theirs kept as in the game; no room for {len(lack)}: {lack}")

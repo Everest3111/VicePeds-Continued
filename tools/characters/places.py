@@ -34,7 +34,7 @@ RECORD = os.path.join(install.WORK, "places.json")
 WHO = {"jason": "Jason", "lucia": "Lucia"}
 # Raised when the build itself changes (2: heads and Lucia's teeth hidden; 3: Jason's brows item; 4: his brows kit; 5: own outfit files; 6: the carrier asks for the face kits' draw-nothing versions; 7: clothes that other characters' files hold only by chance are the lead's own and draw nothing; 8: the duffel bag's bone stays where the game has it): what an older one built is built again.
 # CustomCharacters.dll knows it too (custom.cpp, kPlacesBuild), from places-built.txt's "build" line.
-BUILD = 8
+BUILD = 9
 KIND = {"jason": "male", "lucia": "female"}
 
 
