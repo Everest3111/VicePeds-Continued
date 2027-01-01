@@ -1,6 +1,6 @@
 // Paints what menushot wrote down, with ViceHook's own overlay code, over a stand-in for the game's picture.
 // overlaypaint <width> <height> <drawing.txt> <out.png> [<drawing.txt> <out.png> ...]
-#include "../external/vicehook/src/overlay.cpp"
+#include "../external/vicehook-overlay/src/overlay.cpp"
 
 #include <cstdarg>
 #include <fstream>
