@@ -202,11 +202,22 @@ export function autoMap(bones, target) {
   }
 
   // Fingers: each finger's bones in hierarchy order, without unweighted end bones.
+  // What hangs on a leg is a toe, whatever it is called ("little1_l").
+  const legs = new Set(["L", "R"].flatMap((s) => ["thigh", "calf", "foot"].map((p) => map.get(`${s}.${p}`))).filter((k) => k !== undefined));
+  const hands = new Set([map.get("L.hand"), map.get("R.hand")]);
+  const onLeg = (k) => {
+    let leg = false;
+    for (let p = bones[k].parent; p >= 0; p = bones[p].parent) {
+      if (hands.has(p)) return false;
+      leg ||= legs.has(p);
+    }
+    return leg;
+  };
   for (const s of ["L", "R"]) {
     for (let fi = 0; fi < 5; fi++) {
       const prefix = `${s}.${FINGERS[fi].toLowerCase()}`;
       if (SLOTS.some((sl) => sl.id.startsWith(prefix) && map.has(sl.id))) continue;
-      let chain = byDepth.filter((k) => info[k].side === s && info[k].part === "finger" && info[k].finger === fi);
+      let chain = byDepth.filter((k) => info[k].side === s && info[k].part === "finger" && info[k].finger === fi && !onLeg(k));
       // Keep explicitly named joints even when a rigid model gives the tip no direct weights.
       chain = chain.filter((k) => bones[k].humanoid || /^bip_/i.test(bones[k].name) ||
         !(bones[k].children.length === 0 && bones[k].weight <= 1e-6 && chain.length > 1));

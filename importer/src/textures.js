@@ -154,9 +154,11 @@ export function canLeave(src, material) {
 export const leaveOut = (src, material) => canLeave(src, material) && (change(src, material, true), true);
 export const bringBack = (src, material) => change(src, material, false);
 
-// Leaves the shine of the eyes out of a model just read. Returns the names of what is gone.
-export function leaveShine(src) {
-  const shine = [...new Set(src.meshes.flatMap((mesh) => [].concat(mesh.material)))].filter(isShine);
+// A layer nobody can see: a lens over the eyes, say. Only glTF files are to be believed here; an FBX often calls a solid part clear.
+const isNothing = (m) => !!m && !m.map && !m.alphaMap && m.transparent && (m.opacity ?? 1) <= 0.1;
+// Leaves the shine of the eyes, and layers that can't be seen, out of a model just read. Returns the names of what is gone.
+export function leaveShine(src, format = "") {
+  const sure = /^(GLB|GLTF|VRM)$/.test(format), shine = [...new Set(src.meshes.flatMap((mesh) => [].concat(mesh.material)))].filter((m) => isShine(m) || (sure && isNothing(m)));
   return shine.filter((m) => leaveOut(src, m)).map((m) => m.name);
 }
 

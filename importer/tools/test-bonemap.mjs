@@ -86,5 +86,10 @@ for (const extensions of [
   const roles = autoMap(joints);
   if (roles.get("hips") !== 0 || roles.get("L.upperArm") !== 1) throw Error("VRM role mapping failed");
 }
+{ // toes named like fingers
+  const rows = [["hips", -1], ["thigh_l", 0], ["shin_l", 1], ["foot_l", 2], ["little1_l", 3], ["upperarm_l", 0], ["forearm_l", 5], ["hand_l", 6], ["ring1_l", 7], ["little1_l", 7]];
+  const bones = rows.map(([name, parent], i) => ({ name, parent, depth: parent < 0 ? 0 : i, weight: 1, children: rows.flatMap((r, k) => (r[1] === i ? [k] : [])) }));
+  if (autoMap(bones).get("L.pinky1") !== 9 || autoMap(bones.slice(0, 9)).has("L.pinky1")) throw Error("a toe was taken for a finger");
+}
 console.log("VRM 0.x and 1.0 role mapping passed");
 process.exit(bad ? 1 : 0);

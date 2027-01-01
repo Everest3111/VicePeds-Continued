@@ -160,7 +160,7 @@ export function describeSource(loaded) {
 
   const parts = { meshes: [] };
   root.traverse((o) => o.isMesh && o.geometry && o.geometry.attributes.position && parts.meshes.push(o));
-  const shine = leaveShine(parts), meshes = parts.meshes;
+  const shine = leaveShine(parts, String(loaded.format || "").toUpperCase()), meshes = parts.meshes;
   const notes = [...(loaded.notes || []), ...(shine.length ? [{ level: "info", text: `Left out ${shine.join(", ")}: a clear layer that only makes the eyes shine, which the game would draw solid. Fix textures brings it back` }] : [])];
   const boneSet = new Set();
   root.traverse((o) => o.isBone && boneSet.add(o));
