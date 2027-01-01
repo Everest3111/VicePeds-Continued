@@ -56,7 +56,7 @@ The mod works on its own if you only want the game's own characters.
 | Autosaves | You are changed back to your character after one. Or stay who you are and skip it |
 | Sharper characters | Up to 44,000 triangles instead of 24,000, and full 2048 x 2048 images |
 | Wide or heavy characters | They no longer get stuck in doors, cars and on steps |
-| Moving parts and faces (pre-release) | Any bone of your model can move. VRM spring bones are read from the file, and the mouth opens when the character talks |
+| Moving parts and faces (pre-release) | Any bone of your model can have dynamic physics, like a tail, skirt or cape (needs ViceDynamics). VRM spring bones are read from the file, and the mouth opens when the character talks |
 | The importer | Finds a tail, ears, hair and eyes, brings two dummies to build on, and shows how far an install is |
 
 **Coming from an older version?** Install or save your character once more with the new importer to get the fixes.
