@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <a href="../../releases/latest"><img src="docs/images/badge-v1.1.2.svg" alt="Release: v1.1.2"></a>
+  <a href="../../releases/latest"><img src="docs/images/badge-v1.1.2-hotfix.svg" alt="Release: v1.1.2-hotfix"></a>
   <a href="../../releases/tag/v1.2.0-rc1"><img src="docs/images/badge-v1.2.0-rc1.svg" alt="Pre-release: v1.2.0-rc1"></a>
 </p>
 

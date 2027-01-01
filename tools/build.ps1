@@ -54,6 +54,8 @@ Write-Host "== the importer"
 Push-Location importer
 try {
   if (-not (Test-Path node_modules)) { Invoke-Tool npm.cmd @("ci") }
+  # Electron no longer fetches its program when it is installed.
+  if (-not (Test-Path node_modules\electron\dist\electron.exe)) { Invoke-Tool node @("node_modules\electron\install.js") }
   if (-not (Test-Path test-assets)) { Invoke-Tool npm.cmd @("run", "test-models") }
   if (-not $SkipTests) { Invoke-Tool npm.cmd @("test") }
   Invoke-Tool npm.cmd @("run", "exe")
