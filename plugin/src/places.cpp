@@ -18,7 +18,6 @@ namespace places {
 namespace {
 
 constexpr ULONGLONG kSettle = 3000;  // ms as that lead in your own ped, with the screen up, before the change
-constexpr ULONGLONG kHold = 150;     // ms the wheel is held before you go back to your own ped
 
 // The game's controls for the character wheel, by the joaat of their names, as the game's own list of control names has
 // them (build 1794606036, beside INPUT_PHONE 0x4CF871D0, the hash ViceHook's phone tests use). Held, the wheel control
@@ -26,6 +25,7 @@ constexpr ULONGLONG kHold = 150;     // ms the wheel is held before you go back 
 constexpr Hash kWheelControl = 0x972F8D1E;   // INPUT_CHARACTER_WHEEL
 constexpr Hash kSwitchControl = 0x970EED9E;  // INPUT_SWITCH_CHARACTER
 constexpr WORD kPadDpadRight = 0x0008;       // XINPUT_GAMEPAD_DPAD_RIGHT, the pad's wheel button
+constexpr WORD kPadRB = 0x0200;              // XINPUT_GAMEPAD_RIGHT_SHOULDER, which picks a lead in the wheel
 
 uint32_t g_lastLead = 0;
 ULONGLONG g_since = 0;
@@ -35,8 +35,7 @@ ULONGLONG g_holdUntil = 0;  // ...until then (0: until you switch)
 std::vector<int> g_wheelKeys;  // VODKA's d-pad right: held, it opens the character wheel
 std::vector<int> g_pickKeys;   // and RB, which switches lead in it
 bool g_keysRead = false;
-ULONGLONG g_heldSince = 0;  // when the wheel went down (0: it isn't down)
-bool g_triedThisHold = false;  // going back was tried in this hold: once, so a refusal is said once, not every frame
+bool g_triedThisHold = false;  // going back was tried for this press: once, so a refusal is said once, not every frame
 bool g_switchSeen = false;     // the game's switch now under way was seen: going back is tried once per switch
 std::vector<custom::Loaded> g_loaded;  // who the loader put in the game at this start
 bool g_read = false;
@@ -50,20 +49,20 @@ bool gameInFront() {
 
 // The pad's wheel button, from every pad ViceHook reads (XInput, and SDL 3 pads under larp; never blocked). Looked up,
 // not linked, as lead.cpp looks up its calls: getPadState came with ViceHook 0.6.0.
-bool padWheelDown() {
+bool padDown(WORD button) {
     using GetPad = BOOL (*)(VhPad*);
     static const GetPad get = [] {
         const HMODULE hook = GetModuleHandleW(L"ViceHook.dll");
         return hook ? reinterpret_cast<GetPad>(GetProcAddress(hook, "getPadState")) : nullptr;
     }();
     VhPad pad{};
-    return get && get(&pad) && (pad.buttons & kPadDpadRight) != 0;
+    return get && get(&pad) && (pad.buttons & button) != 0;
 }
 
 // The game's character switch crashes the game when it starts in a ped a swap made (GitHub issue 6), so it never
-// starts there. While you are that ped the wheel's two controls are off, and holding the wheel (a key, a pad, or
-// whatever the game reads as the wheel) brings you back to your own ped first; the switch then runs from there.
-// Until you are back, the switch keys (RB) and the pad's d-pad are kept from the game too. In a vehicle you stay
+// starts there. The wheel itself opens as ever and changes nobody. Picking a lead in it (RB, Q, or whatever the game
+// reads as the switch) is kept from the game until you are back in your own ped; then the switch runs from there.
+// In a vehicle you stay
 // who you are (a swap doesn't go back from a seat), so there is no switch there.
 void guardSwitch(bool menuOpen) {
     if (!g_keysRead) {
@@ -71,31 +70,30 @@ void guardSwitch(bool menuOpen) {
         g_pickKeys = phone::keysFor("RB", 'Q');
         g_keysRead = true;
         char line[200];
-        snprintf(line, sizeof line, "VicePeds: switch: the character wheel is off while you are another character; holding it (%zu key%s, "
-                 "the pad or the game's wheel control) brings you back to your own character first", g_wheelKeys.size(),
+        snprintf(line, sizeof line, "VicePeds: switch: while you are another character the wheel opens as ever (%zu key%s, the pad or the game's "
+                 "wheel control); picking somebody in it brings you back to your own character first", g_wheelKeys.size(),
                  g_wheelKeys.size() == 1 ? "" : "s");
         logLine(line);
     }
-    // What the game reads as the wheel, whatever key or pad works it: read before this frame's switch-off below.
-    bool control = false;
-    for (int pad = 0; pad <= 2; pad++) control = control || PAD::IS_CONTROL_PRESSED(pad, kWheelControl);
+    // What the game reads as the wheel and as the pick, whatever key or pad works them: read before the pick is switched off below.
+    bool wheel = false, pick = false;
     for (int pad = 0; pad <= 2; pad++) {
-        PAD::DISABLE_CONTROL_ACTION(pad, kWheelControl, FALSE);
+        wheel = wheel || PAD::IS_CONTROL_PRESSED(pad, kWheelControl);
+        pick = pick || PAD::IS_CONTROL_PRESSED(pad, kSwitchControl);
         PAD::DISABLE_CONTROL_ACTION(pad, kSwitchControl, FALSE);
     }
-    bool keys = false;
-    for (const int vk : g_wheelKeys)
-        if (GetAsyncKeyState(vk) & 0x8000) keys = true;
-    const bool pad = padWheelDown();
-    const bool down = !menuOpen && (control || pad || (keys && gameInFront()));
-    const ULONGLONG now = GetTickCount64();
-    if (!down) g_heldSince = 0, g_triedThisHold = false;
-    else if (!g_heldSince) g_heldSince = now;
-    if (g_heldSince) {
+    const auto keyDown = [](const std::vector<int>& keys) {
+        for (const int vk : keys)
+            if (GetAsyncKeyState(vk) & 0x8000) return true;
+        return false;
+    };
+    const bool front = gameInFront();
+    wheel = !menuOpen && (wheel || padDown(kPadDpadRight) || (front && keyDown(g_wheelKeys)));
+    pick = wheel && (pick || padDown(kPadRB) || (front && keyDown(g_pickKeys)));
+    if (wheel)
         for (const int vk : g_pickKeys) blockGameKey(vk);  // no switching from this ped
-        if (pad) blockGameInput(VH_BLOCK_PAD_NAV);           // nor the pad's wheel: the game doesn't see the d-pad
-    }
-    const bool held = g_heldSince && now - g_heldSince >= kHold && !g_triedThisHold;
+    if (!pick) g_triedThisHold = false;
+    const bool held = pick && !g_triedThisHold;
     const bool started = STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS();  // one the game started itself (a mission)
     if (!started) g_switchSeen = false;
     const bool newSwitch = started && !g_switchSeen;
@@ -111,7 +109,6 @@ void guardSwitch(bool menuOpen) {
     }
     const uint32_t lead = lead::noted();
     if (!swap::backToOwn()) return;
-    g_heldSince = 0;
     g_triedThisHold = false;
     if (const int who = whoOf(lead); who >= 0) {
         g_heldLead = lead;
@@ -151,7 +148,7 @@ void tick(bool menuOpen) {
         guardSwitch(menuOpen);
         return;
     }
-    g_heldSince = 0, g_triedThisHold = false, g_switchSeen = false;
+    g_triedThisHold = false, g_switchSeen = false;
     const ULONGLONG now = GetTickCount64();
     if (g_wasChanged) {  // back in an own ped: the game replaced it (a switch, a respawn) or the menu brought you back
         g_wasChanged = false;

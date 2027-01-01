@@ -14,10 +14,8 @@ const char* name(int who);
 // The lead you are, or were before a change, for a message: "Jason", "Lucia", or "Jason or Lucia" when the game hasn't said yet.
 const char* own();
 
-// Every frame, after lead::tick. MENU_OPEN: the F3 menu has the keys.
-// Also keeps the game's character switch from starting in a ped a swap made (the switch crashes the game there): the
-// wheel's controls are off in that ped, and holding the wheel (VODKA's DpadRight: E, the pad's d-pad right, or the
-// game's wheel control) first brings you back to your own ped; RB (Q) and the pad's d-pad wait till then.
+// Every frame, after lead::tick. While you are in a swapped ped the game's character switch is kept from starting, as it crashes the
+// game there: the wheel opens, and picking somebody in it brings you back to your own ped first.
 void tick(bool menuOpen);
 // "Back to my own character": stay yourself as this lead until you switch, or a new pick is set.
 void holdOff();

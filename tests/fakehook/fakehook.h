@@ -46,6 +46,7 @@ FAKE bool said(const char* text);   // in a notification since the last question
 FAKE void dump(const wchar_t* path);  // the last frame's drawing, for tests/overlaypaint.cpp
 FAKE void print();
 // The character switch and the game's saves (GitHub issue 6, saves.cpp).
+FAKE void pick(bool control);  // the game's switch control held: a lead picked in the wheel
 FAKE void wheel(bool control, bool pad);  // the game's wheel control held (any key); the pad's d-pad right held
 FAKE void switchUnderWay(bool on);        // the game's own character switch has started
 FAKE void vehicle(bool on);               // the player sits in a vehicle

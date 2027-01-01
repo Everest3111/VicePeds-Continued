@@ -52,6 +52,7 @@ export const math = { v3, q4, add, sub, mulS, dot, cross, len, mul, conj, norm, 
 const N = 6;
 const kFirst = 16, kLast = 9, kDamp = 0.45, kHold = 0.45, kTurn = 0.9, kSide = 0.55, kSideHold = 0.08, kSideDamp = 0.42, kPush = 0.45, kCalm = 0.3, kRoot = 0.8, kSway = 0.05;
 const kSpinLow = 1.2, kSpinHigh = 3.2, kSlackSide = 1.6, kSlackUp = 0.5, kSlackOff = 1.6, STEP = 1 / 240;
+const kBeat = 1 / 60, kPull = 0.35, kKeep = 0.35, kAlong = 0.2, kWorldBend = 0.785, kWorldTip = 0.8; // a new character's tail
 // The settings of the game's menu (F4, Addons, ViceDynamics): label, range and what they start with, as in the plugin
 // (main.cpp, kSetting). idle: nothing to see of it in the test motion. Jason's hair is called his mane there.
 export const SETTINGS = [
@@ -83,6 +84,7 @@ export const normalOf = (who, s) => (who === "lucia" && s.label === "Hair Bounce
 export const normalSettings = (who) => Object.fromEntries(SETTINGS.map((s) => [s.label, normalOf(who, s)]));
 // The name a setting has in the mod's file: its page and its label there.
 export function keyOf(who, s) {
+  if (who === "custom") return `Custom Characters' ${s.part === "tail" ? "Tail" : "Ears, Hair and Mane"}/${s.label}`;
   const his = who === "jason", page = s.part === "tail" ? (his ? "Jason's Tail" : "Lucia's Tail") : his ? "Jason's Ears and Mane" : "Lucia's Ears and Hair";
   return `${page}/${his && s.part === "hair" && s.label !== "Front Hair Movement" ? s.label.replace("Hair", "Mane") : s.label}`;
 }
@@ -142,13 +144,16 @@ export class TailChain {
     this.sway += (1 / (1 + 0.6 * Math.min(input.pace, 6)) - this.sway) * (1 - Math.exp(-time / 0.5));
     this.phase += time * TWO * (0.33 + 0.09 * Math.min(input.pace, 6));
     this.drift += time * 0.7;
+    this.swayBy = tune.idle * (airy ? 1 : 0.7 / Math.max(0.7, tune.swing)); // loose springs swing along with it
     if (this.phase > TWO) this.phase -= TWO;
     if (this.drift > TWO) this.drift -= TWO;
     const goal = [add(input.hips.t, rot(real, s.joint[0].t))];
     for (let i = 1; i <= N; i++) goal.push(add(goal[0], rot(dir, sub(i < N ? s.joint[i].t : s.tip, s.joint[0].t))));
     if (this.live && (time > 0.3 || len(sub(goal[0], this.p[0])) > 0.6)) this.live = false;
     if (!this.live) (this.p = goal.map((g) => ({ ...g }))), (this.v = goal.map(() => v3(0, 0, 0))), (this.live = true);
-    const { p, v } = this, dt = Math.min(time, 1 / 12), steps = dt > 0.0005 ? Math.ceil(dt / STEP) : 0;
+    const { p, v } = this, dt = Math.min(time, 1 / 12), world = !!tune.world && !airy, steps = !world && dt > 0.0005 ? Math.ceil(dt / STEP) : 0;
+    if (world) this.trail(s, input, dir, goal[0], piece);
+    else this.worldLive = false;
     if (steps) {
       const h = dt / steps, down = v3(0, 0, -9.8), lean = mul(this.calm, conj(this.upright)), weight = mulS(sub(down, rot(lean, down)), 0.5 * light);
       const a = (clamp(input.turn, -0.6, 0.6) * kTurn) / steps, ca = Math.cos(-a), sa = Math.sin(-a);
@@ -162,8 +167,10 @@ export class TailChain {
         p[0] = add(from, mulS(way, n / steps));
         let frame = dir;
         for (let i = 1; i <= N; i++) {
-          const r = piece(i), long = len(r), bend = kSway * tune.idle * this.sway * (0.75 + 0.25 * Math.sin(this.drift)) * Math.sin(this.phase - 0.75 * i);
-          const angle = rot(q4(0, 0, Math.sin(bend / 2), Math.cos(bend / 2)), rot(frame, r)), straight = sub(add(p[0], sub(goal[i], goal[0])), p[i - 1]);
+          const r = piece(i), long = len(r), bend = kSway * this.swayBy * this.sway * (0.75 + 0.25 * Math.sin(this.drift)) * Math.sin(this.phase - 0.75 * i);
+          const angle = rot(q4(0, 0, Math.sin(bend / 2), Math.cos(bend / 2)), rot(frame, r));
+          if (tune.level > 0) angle.z += (rot(dir, r).z - angle.z) * tune.level;
+          const straight = sub(add(p[0], sub(goal[i], goal[0])), p[i - 1]);
           let aim = v3(angle.x + (straight.x - angle.x) * holdSide, angle.y + (straight.y - angle.y) * holdSide, angle.z + (straight.z - angle.z) * holdUp);
           aim = mulS(aim, long / Math.max(len(aim), 1e-5));
           const want = add(p[i - 1], aim), w = airy ? (tune.stiff * 30 * tune.settle) / 1.2 : tune.stiff * (kFirst + ((kLast - kFirst) * (i - 1)) / (N - 1)), bendMost = airy ? (i === 1 ? 1.2 : 1.4) * Math.min(1, tune.bend / 0.75) : tune.bend;
@@ -204,6 +211,52 @@ export class TailChain {
       out.push({ q: norm(mul(frame, s.joint[i].q)), t: add(p[i], shift) });
     }
     return out;
+  }
+  // A tail out of a new character's own file (tail.h, trailBehind): it is left where it was in the world while the body goes on,
+  // and is drawn back to its shape a share of the way at every beat.
+  trail(s, input, dir, root, piece) {
+    const tune = input.tune;
+    if (!this.worldLive) Object.assign(this, { at: [...this.p], was: [...this.p], shown: [...this.p], worldLive: true, wait: 0, owed: 0 });
+    this.owed += input.turn;
+    this.wait += Math.min(input.dt, 1 / 12);
+    const beats = Math.floor(this.wait / kBeat);
+    this.wait -= beats * kBeat;
+    const pull = Math.min(0.9, kPull * tune.stiff), pullSide = Math.min(0.9, (pull * 1.5) / tune.swing), keep = Math.min(0.92, (kKeep * 1.2) / tune.settle);
+    const left = 1 - kAlong, most = kWorldBend * Math.min(1, tune.bend / 0.75), quick = len(input.speed), back = mulS(input.speed, -kBeat * left * (quick > 9 ? 9 / quick : 1));
+    const { at, was } = this;
+    for (let n = 0; n < beats; n++) {
+      const a = this.owed / (beats - n), by = -clamp(a, -0.5, 0.5) * left * tune.loosen, ca = Math.cos(by), sa = Math.sin(by);
+      this.owed -= a;
+      const stay = (o) => add(v3(ca * o.x - sa * o.y, sa * o.x + ca * o.y, o.z), back); // where it is when it doesn't go along
+      this.shown = [...at];
+      at[0] = add(at[0], mulS(sub(root, at[0]), 1 / (beats - n)));
+      let frame = dir;
+      for (let i = 1; i <= N; i++) {
+        const r = piece(i), here = stay(at[i]), before = stay(was[i]), bend = kSway * this.swayBy * this.sway * (0.75 + 0.25 * Math.sin(this.drift)) * Math.sin(this.phase - 0.75 * i);
+        const aim = rot(q4(0, 0, Math.sin(bend / 2), Math.cos(bend / 2)), rot(frame, r)), want = add(at[i - 1], aim);
+        let q = add(here, mulS(sub(here, before), keep));
+        q = v3(q.x + (want.x - q.x) * pullSide, q.y + (want.y - q.y) * pullSide, q.z + (want.z - q.z) * pull);
+        if (want.z > s.ground + 0.05) q.z = Math.max(q.z, s.ground);
+        let d = sub(q, at[i - 1]);
+        if (len(d) < 1e-5) d = aim;
+        const full = arc(aim, d), half = Math.acos(Math.min(1, Math.abs(full.w))), limit = (most * (1 - ((1 - kWorldTip) * (i - 1)) / (N - 1))) / 2;
+        if (half > limit) {
+          const k = Math.sin(limit) / Math.sin(half);
+          d = rot(q4(full.x * k, full.y * k, full.z * k, Math.cos(limit)), aim);
+        }
+        d = mulS(d, len(r) / Math.max(len(d), 1e-5));
+        was[i] = here;
+        at[i] = add(at[i - 1], d);
+        frame = norm(mul(arc(rot(frame, r), d), frame));
+      }
+    }
+    const share = this.wait / kBeat; // between two beats
+    this.p[0] = root;
+    for (let i = 1; i <= N; i++) {
+      const one = sub(this.shown[i], this.shown[i - 1]), two = sub(at[i], at[i - 1]), d = add(one, mulS(sub(two, one), share));
+      this.p[i] = add(this.p[i - 1], mulS(d, len(piece(i)) / Math.max(len(d), 1e-5)));
+      this.v[i] = v3(0, 0, 0);
+    }
   }
 }
 

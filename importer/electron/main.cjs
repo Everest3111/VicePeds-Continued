@@ -222,7 +222,7 @@ function physicsSettings(changes) {
     if (m) values[m[1]] = Number(m[2]);
   }
   if (!changes) return { values };
-  const given = Object.entries(changes).filter(([k, v]) => /^(Jason's|Lucia's) (Tail|Ears and Mane|Ears and Hair)\/[A-Za-z ]{1,40}$|^ViceDynamics\/Floaty Motion$/.test(k) && Number.isInteger(v) && v >= 0 && v <= 300);
+  const given = Object.entries(changes).filter(([k, v]) => /^(Jason's|Lucia's|Custom Characters') (Tail|Ears and Mane|Ears and Hair|Ears, Hair and Mane)\/[A-Za-z ]{1,40}$|^ViceDynamics\/Floaty Motion$/.test(k) && Number.isInteger(v) && v >= 0 && v <= 300);
   if (!given.length) return { values };
   if (!settings.isFile(path.join(settings.vodkaFolder(), "mods", "Kerosene.asi"))) throw new Error("Kerosene isn't in the mods folder, so there is no menu to save these for.");
   if (gameRuns()) throw new Error("Close the game first: it would write its own settings over these.");

@@ -1,7 +1,7 @@
 # VicePeds Continued Importer: how to use it
 
 The importer puts your own character into the game and finds its tail, ears and hair for you. It is a desktop app for Windows, built on the
-importer of the original [VicePeds](https://github.com/FrosttysBots/VicePeds). **Moving parts are experimental:** they have been played in the game with a test dummy, not yet with other people's
+importer of the original [VicePeds](https://github.com/FrosttysBots/VicePeds). **Moving parts are experimental:** they have been played in the game with an avatar and a test dummy, not yet with other people's
 models. Please open an issue and tell how yours goes.
 
 <p align="center"><img src="images/importer.png" width="820" alt="The importer with the blue dummy loaded: the model as it came at the left, fitted to the game's skeleton at the right"></p>
@@ -82,7 +82,7 @@ The importer finds them by itself on most avatars. You don't have to set anythin
 
 | Feature | What it does |
 | --- | --- |
-| **Physics** | The sliders of the game's ViceDynamics page. The model moves at once, and **Save to game** keeps them, when Kerosene is installed |
+| **Physics** | The sliders of the game's ViceDynamics page. Choose at the top whether they are for Jason's or Lucia's place, or for **Custom Characters**. The model moves at once, and **Save to game** keeps them, when Kerosene is installed |
 | **Test motion** | Bend, stand, walk, run and sprint. With your game folder set, the last four are read from your own game while you look; without it there are simple ones |
 | **Ankle tracker** | The one Lucia wears early in the story sits on your character's shin by itself. Move, turn or size it, or leave it out |
 | **Projects** | **Save project** keeps the model with everything you set. It also saves by itself every five minutes |

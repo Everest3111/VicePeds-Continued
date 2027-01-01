@@ -2,16 +2,18 @@
 // motion, and Save to game writes it where the mod reads it. They start as the game has them now.
 import { SETTINGS, FLOATY, keyOf, normalOf, normalSettings } from "./vicephysics.js";
 const $ = (id) => document.getElementById(id);
+const WHOSE = ["jason", "lucia", "custom"]; // the pages: who stands in a lead's place, and the characters somebody added
 const PARTS = [["tail", "Tail"], ["ear", "Ears"], ["hair", "Hair"]];
 
 // app: { host, who() -> "jason" or "lucia", status(text, error, good), started() when a change should be seen }
 export function physicsPanel(app) {
-  const panel = $("physPanel"), now = { jason: normalSettings("jason"), lucia: normalSettings("lucia"), floaty: false };
-  let saved = null, part = "tail", said = "";
-  const all = (state) => Object.fromEntries([[FLOATY, state.floaty ? 1 : 0], ...["jason", "lucia"].flatMap((who) => SETTINGS.filter((s) => who === "lucia" || s.label !== "Front Hair Movement").map((s) => [keyOf(who, s), state[who][s.label]]))]);
+  const panel = $("physPanel"), normal = () => ({ ...Object.fromEntries(WHOSE.map((who) => [who, normalSettings(who)])), floaty: false }), now = normal();
+  let saved = null, part = "tail", said = "", custom = false;
+  const whose = () => (custom ? "custom" : app.who());
+  const all = (state) => Object.fromEntries([[FLOATY, state.floaty ? 1 : 0], ...WHOSE.flatMap((who) => SETTINGS.filter((s) => who !== "jason" || s.label !== "Front Hair Movement").map((s) => [keyOf(who, s), state[who][s.label]]))]);
   const changed = () => { const mine = all(now); return Object.keys(mine).filter((k) => mine[k] !== saved?.[k]); };
   const take = (values) => {
-    for (const who of ["jason", "lucia"]) for (const s of SETTINGS) {
+    for (const who of WHOSE) for (const s of SETTINGS) {
       const v = values[keyOf(who, s)];
       if (Number.isFinite(v)) now[who][s.label] = Math.max(s.low, Math.min(s.high, v));
     }
@@ -20,11 +22,11 @@ export function physicsPanel(app) {
   const say = (text) => ((said = text), render());
 
   function render() {
-    const who = app.who(), n = changed().length;
-    $("physWho").textContent = who === "lucia" ? "Lucia" : "Jason";
+    const who = whose(), n = changed().length;
+    $("physWho").options[0].textContent = app.who() === "lucia" ? "Lucia" : "Jason";
     $("physFloaty").checked = now.floaty;
     for (const b of $("physParts").children) b.classList.toggle("on", b.dataset.part === part);
-    $("physRows").replaceChildren(...SETTINGS.filter((s) => s.part === part && (who === "lucia" || s.label !== "Front Hair Movement")).map((s) => {
+    $("physRows").replaceChildren(...SETTINGS.filter((s) => s.part === part && (who !== "jason" || s.label !== "Front Hair Movement")).map((s) => {
       const row = document.createElement("label"), name = document.createElement("span"), value = document.createElement("b"), slider = document.createElement("input"), help = document.createElement("small");
       row.className = "physRow";
       name.textContent = who === "jason" && s.part === "hair" ? s.label.replace("Hair", "Mane") : s.label;
@@ -49,7 +51,7 @@ export function physicsPanel(app) {
   async function load() {
     if (!app.host?.physics) return render();
     const r = await app.host.physics();
-    saved = { ...all({ jason: normalSettings("jason"), lucia: normalSettings("lucia"), floaty: false }), ...(r.values || {}) };
+    saved = { ...all(normal()), ...(r.values || {}) };
     take(r.values || {});
     render();
   }
@@ -60,9 +62,10 @@ export function physicsPanel(app) {
     b.onclick = () => ((part = id), render());
     $("physParts").append(b);
   }
+  $("physWho").onchange = () => ((custom = $("physWho").value === "custom"), (said = ""), render(), app.started());
   $("physFloaty").onchange = () => ((now.floaty = $("physFloaty").checked), (said = ""), foot(), app.started());
   $("physNormal").onclick = () => {
-    const who = app.who();
+    const who = whose();
     for (const s of SETTINGS) if (s.part === part) now[who][s.label] = normalOf(who, s);
     said = "";
     render();
@@ -84,7 +87,11 @@ export function physicsPanel(app) {
     get shown() { return !panel.classList.contains("hidden"); },
     render: () => !panel.classList.contains("hidden") && render(),
     // What the test motion moves the tail, ears and hair with.
-    settings: () => ({ values: now[app.who()], floaty: now.floaty }),
+    settings: () => {
+      const values = { ...now[whose()] };
+      if (custom && app.who() === "lucia") values["Hair Bounce"] *= normalOf("lucia", { label: "Hair Bounce" }) / 50; // short hair like hers bobs less, as in the plugin
+      return { values, floaty: now.floaty, world: custom, level: app.who() === "lucia" ? 0.5 : 0 };
+    },
   };
   load().catch((e) => say(e.message));
   return api;

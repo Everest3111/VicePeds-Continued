@@ -304,9 +304,9 @@
       <input id="animInput" type="file" class="hidden" accept=".glb,.gltf,.fbx">
     </div>
     <div id="physPanel" class="hidden">
-      <div class="top"><b>ViceDynamics</b><span id="physWho"></span><button id="physClose" title="Close (Esc)">✕</button></div>
+      <div class="top"><b>ViceDynamics</b><span><select id="physWho" title="Whose settings: the lead your model replaces, or the characters you add with Save as new character"><option value="lead"></option><option value="custom">Custom Characters</option></select></span><button id="physClose" title="Close (Esc)">✕</button></div>
       <p>The settings of the game's F4 menu. What you move here moves the model at once.</p>
-      <label class="check"><input id="physFloaty" type="checkbox"> <span>Floaty Motion<small>For both. Looser: it lifts and streams behind in a run.</small></span></label>
+      <label class="check"><input id="physFloaty" type="checkbox"> <span>Floaty Motion<small>For everybody. Looser: it lifts and streams behind in a run.</small></span></label>
       <div id="physParts" class="seg"></div>
       <div id="physRows"></div>
       <div id="physNote"></div>

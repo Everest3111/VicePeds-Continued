@@ -26,7 +26,7 @@ bool loadingScreen, fadedOut;
 std::vector<std::string> drawn, notes, strokes, pictures;
 std::vector<std::pair<float, float>> drawnAt;
 bool hasMouse;
-bool wheelControl, padWheel, switching, inVehicle;  // the switch tests: the wheel held, a switch under way, in a car
+bool pickControl, wheelControl, padWheel, switching, inVehicle;  // the switch tests: the wheel held, a switch under way, in a car
 std::map<uint64_t, int> disables;                    // DISABLE_CONTROL_ACTION calls, by control
 int padNavBlocks;                                    // frames the pad's d-pad was kept from the game
 uint32_t savesWaiting;                               // the game's saves waiting under the hold
@@ -68,7 +68,7 @@ uint64_t* nativeCall() {
     Body* b = body(args[1]);  // a ped is two numbers, and in the game the first is the same for one body and the next
     switch (id) {
     case 0x6471F11FF69D8A77ull: give(Entity{7, player}); break;                                       // PLAYER_PED_ID
-    case 0x6A8DA5B50C5DE432ull: give(wheelControl && uint32_t(args[1]) == 0x972F8D1Eu ? 1 : 0); break;  // IS_CONTROL_PRESSED
+    case 0x6A8DA5B50C5DE432ull: give((wheelControl && uint32_t(args[1]) == 0x972F8D1Eu) || (pickControl && uint32_t(args[1]) == 0x970EED9Eu) ? 1 : 0); break;  // IS_CONTROL_PRESSED
     case 0xF863094301664992ull: ++disables[uint32_t(args[1])]; break;                                // DISABLE_CONTROL_ACTION
     case 0xAD6886E212DF34E0ull: give(switching ? 1 : 0); break;                                      // IS_PLAYER_SWITCH_IN_PROGRESS
     case 0xE5D157829F6B52FEull: give(Entity{inVehicle ? 999u : 0u, 0}); break;                       // GET_VEHICLE_PED_IS_USING
@@ -334,6 +334,7 @@ float listScroll(float* at) {
     }
     return best;
 }
+void pick(bool control) { pickControl = control; }
 void wheel(bool control, bool pad) { wheelControl = control, padWheel = pad; }
 void switchUnderWay(bool on) { switching = on; }
 void vehicle(bool on) { inVehicle = on; if (!on) seatOf = -9; }

@@ -61,7 +61,7 @@ export class TestMotion {
     this.eyeTime = (this.eyeTime || 0) + dt;
     this.look();
     if (!this.sway.length) return;
-    const { values, floaty } = this.physics(), root = this.fitted.root, over = root.parent ? root.parent.matrixWorld : new THREE.Matrix4(), inside = over.clone().invert(), jobs = [];
+    const { values, floaty, world = false, level = 0 } = this.physics(), root = this.fitted.root, over = root.parent ? root.parent.matrixWorld : new THREE.Matrix4(), inside = over.clone().invert(), jobs = [];
     const now = (n) => { const m = inside.clone().multiply(this.fitted.bones.get(n).matrixWorld); return { t: toObject(new THREE.Vector3().setFromMatrixPosition(m)), q: turnOf(m) }; };
     const hips = now("SKEL_Pelvis"), head = now("SKEL_Head"), was = this.speed;
     this.speed += (pace - this.speed) * (1 - Math.exp(-dt * 5));
@@ -70,7 +70,7 @@ export class TestMotion {
     const step = { dt, turn: 0, pace: this.speed, speedUp: math.v3(0, was - this.speed, 0), speed: math.v3(0, -this.speed, 0) }, wind = 0.22 + 0.78 * Math.max(0, Math.min(1, (this.speed - 9) / 6));
     for (const part of this.sway) {
       let out;
-      if (part.kind === "tail") out = part.chain.step(part.shape, { ...step, hips, tune: tuneOf(values, floaty) });
+      if (part.kind === "tail") out = part.chain.step(part.shape, { ...step, hips, tune: { ...tuneOf(values, floaty), world, level } });
       else {
         let flick = 0;
         const often = part.kind === "ear" ? values["Ear Flicks"] / 100 : 0;

@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <a href="../../releases/latest"><img src="docs/images/badge-v1.1.1.svg" alt="Release: v1.1.1"></a>
+  <a href="../../releases/latest"><img src="docs/images/badge-v1.1.2.svg" alt="Release: v1.1.2"></a>
 </p>
 
 ![The menu in the game: Custom Characters, with the blue dummy in the preview](docs/images/menu-blue-dummy.jpg)

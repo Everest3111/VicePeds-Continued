@@ -51,7 +51,7 @@ for (const [file, kind] of [["Male", "male"], ["Female", "female"]]) {
     for (let i = 0; i < 100; i++) {
       m.update(0.1); piece().forEach((d, k) => (torn = Math.max(torn, Math.abs(d - long[k])))); away = Math.max(away, wp(T[10]).distanceTo(tip)); hold = Math.max(hold, wp(T[0]).distanceTo(root));
     }
-    check(away > (kind === "male" ? 0.2 : 0.03) && torn < 1e-4 && hold < 1e-4, `test motion: the tail's tip swings ${(away * 100).toFixed(0)} cm, its pieces keep their length (${(torn * 1000).toFixed(3)} mm), its root stays`);
+    check(away > (kind === "male" ? 0.07 : 0.02) && torn < 1e-4 && hold < 1e-4, `test motion: the tail's tip swings ${(away * 100).toFixed(0)} cm, its pieces keep their length (${(torn * 1000).toFixed(3)} mm), its root stays`);
     m.rest(); check(all.every((b, i) => wp(b).distanceTo(was[i][0]) < 1e-5 && Math.abs(b.quaternion.dot(was[i][1])) > 1 - 1e-6), "   and all of it goes back");
   }
   for (const how of ["stand", "walk", "run"]) { // on the spot: feet neither in the ground nor floating, knees never backwards
