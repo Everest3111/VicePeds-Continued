@@ -2,6 +2,7 @@
 # Needs git, Visual Studio 2022 with C++ (its CMake is used), Rust (cargo), Node.js, and Python 3.10+ with Pillow.
 #
 #   external\vicehook        ViceHook's SDK, as its author publishes it
+#   external\vicehook-overlay   an older one, whose overlay the menu pictures of the tests are drawn with
 #   external\vicerpf         the archive tool with patches\vicerpf.patch (models whose size changes)
 #   external\vicerpf-carve   the same with patches\vicerpf-carve.patch (new characters)
 #   build\                   VicePeds.asi, CustomCharacters.dll, vicerpf_mods.dll and the tests
@@ -25,6 +26,7 @@ function Get-Source($folder, $url, $commit, $patch) {
   if ($patch) { Invoke-Tool git @("-C", "external\$folder", "apply", "--whitespace=nowarn", "$Root\patches\$patch") }
 }
 Get-Source "vicehook" "https://github.com/0x000NULL/vicehook" "d8f12019bdfceef918055c56d00c7e937dcc3284" $null
+Get-Source "vicehook-overlay" "https://github.com/0x000NULL/vicehook" "baeb45c9808c0c88f282f239c06ed4e7868732cb" $null
 Get-Source "vicerpf" "https://github.com/0x000NULL/vicerpf" "96f762cb0251befcc72c52c0fc0913248b900155" "vicerpf.patch"
 Get-Source "vicerpf-carve" "https://github.com/0x000NULL/vicerpf" "96f762cb0251befcc72c52c0fc0913248b900155" "vicerpf-carve.patch"
 

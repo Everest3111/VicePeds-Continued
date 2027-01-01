@@ -125,6 +125,7 @@ target_include_directories(menushot PRIVATE "${VICEHOOK_SDK}/inc" tests/fakehook
 target_compile_definitions(menushot PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_link_libraries(menushot PRIVATE fakehook)
 add_executable(overlaypaint tests/overlaypaint.cpp)
-target_include_directories(overlaypaint PRIVATE external/vicehook/src "${VICEHOOK_SDK}/inc")
+# It is made of the overlay of the ViceHook it was written for.
+target_include_directories(overlaypaint PRIVATE external/vicehook-overlay/src external/vicehook-overlay/template/SDK/inc)
 target_compile_definitions(overlaypaint PRIVATE NOMINMAX _WIN32_WINNT=0x0A00)
 target_compile_options(overlaypaint PRIVATE /EHa /utf-8)
