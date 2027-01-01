@@ -1,6 +1,7 @@
 <p align="center"><img src="docs/images/logo.png" width="150" alt="VicePeds logo"></p>
 <h1 align="center">VicePeds Continued</h1>
 <p align="center">Play GTA VI as anyone, including characters you bring yourself.</p>
+<p align="center"><b>New in 1.2.0-rc1:</b> VRM spring bones support (with <a href="https://github.com/Everest3111/ViceDynamics">ViceDynamics</a>).</p>
 <p align="center">
   <a href="../../releases"><b>Download</b></a> ·
   <a href="#installation">Installation</a> ·
