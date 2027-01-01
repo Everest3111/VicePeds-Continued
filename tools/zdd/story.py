@@ -162,7 +162,7 @@ def split(text, folder, own, shared, names, target="lucia"):
                 more.add(k)
             if k in more or int(k, 16) in MENU:
                 ready.append(one)
-    take = {ALWAYS[target], *ALSO[target]} & shared  # the eyebrows and hands, see always()
+    take = {ALWAYS[target], *ALSO[target], *HIDE_LASHES[target]} & shared  # the eyebrows, lashes and hands, see always()
     if target == "lucia":
         take |= {k for one in worn for k in one if k in shared and k in recs and LEGS.search(base(k))}
         take |= {k for one in worn if any("pantsscrubs" in base(k) for k in one) for k in one
@@ -232,6 +232,10 @@ def split(text, folder, own, shared, names, target="lucia"):
             spare.setdefault(s, []).append((rank, k))
     new = {}
     for k in sorted(take, key=lambda k: (k not in must, k in wish, k)):
+        if k in LASH_TWIN and LASH_TWIN[k] in spans:
+            new[k] = LASH_TWIN[k]
+            print(f"  {k} {base(k)}: the others wear {new[k]} ({base(new[k])})")
+            continue
         room = [x for x in spare.get(shape(k), ()) if k in must or x[0] < 10]
         if not room or min(room)[0] >= 10:  # the others wear another colour of the same thing that others wear anyway
             twin = sorted(x for x in shared if x in spans and x not in take and x not in names and recs[x][1] == recs[k][1])
@@ -314,6 +318,11 @@ def split(text, folder, own, shared, names, target="lucia"):
 # scene, never taken off, and only her stand-in ag_tss_player02 has it too. For scenes that dress her piece by piece, like the sleepwear.
 # Not known yet: whether the game draws that slot in every view. So the trousers and eyebrows stay as they are.
 ALWAYS = {"jason": "025F155A", "lucia": "2E50B2E8"}
+# Their own eyelash items (strands): D76E68C3's 0xB7D41D28 variant is all zeros and 1C25D5E8 has no hide variant at all,
+# so both showed over custom faces. Kept in the lashes slot: Lucia's 5305781B moves to 2D580594, and Jason's 1C25D5E8 is
+# emptied after the 7 other outfit files move off 5D08BCE5 to the shared men's natural lashes item 73C1EDB8 (parent A6B92CF0).
+HIDE_LASHES = {"jason": ("5D08BCE5",), "lucia": ("5305781B",)}
+LASH_TWIN = {"5D08BCE5": "73C1EDB8"}
 # Her lashes stood here too for a morning: from that install on she never wore them again, see NET.
 ALSO = {"jason": (), "lucia": ("C4A50FF5",)}
 # In the shower the game takes the trousers off, and nothing drew the character: eyebrows, lashes and C4A50FF5 are gone for good from what
@@ -674,7 +683,7 @@ def bare_head(data, xml, names):
     pieces, kits = set(), 0
     for part in re.split(r"(?=<_0x65121749>0x\w{8}</_0x65121749>\s*<_0x080EEC39>)", xml)[1:]:
         kid = part[15:23].upper()
-        if wardrobe.HEADWEAR.match(names.get(kid, "")) or wardrobe.ANY_HAIR.match(names.get(kid, "")):
+        if wardrobe.HEADWEAR.match(names.get(kid, "")) or wardrobe.ANY_HAIR.match(names.get(kid, "")) or wardrobe.FACE_HAIR.match(names.get(kid, "")):
             found = {p for p in re.findall(r'<_0x41ACF8EB hex="1">(\w{16})<', part) if int(p, 16) and p != "a2a07dbbc5a1491a"}
             pieces |= found
             kits += bool(found)

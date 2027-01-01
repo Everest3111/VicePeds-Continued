@@ -323,6 +323,14 @@ OWN_HAIR = {"jason": re.compile(r"^(?:player_story000_01_|cs_jason_)(?:hair|bear
 EMPTY_HAIR = {"jason": {"hair": "6988AE59", "beard": "3D68B7C6"}, "lucia": {"hair": "D2ECD9F0"}}  # of those, one the lead alone wears
 LEAD_HAIR = {"C81A2FCB"}  # hairbob_mr1_014: no outfit file but Jason's names it, and all 42 outfits of the list with it are his
 ANY_HAIR = re.compile(r"^(?:player_story000_0[01]_|cs_[a-z_]+?_)?(?:hair|beard|wigs)[a-z]*_[mf]r1_")  # also wigs and other story characters' styles
+FACE_HAIR = re.compile(r"^(?:player_story000_0[01]_|cs_[a-z_]+?_)?(?:brows|lashes)[a-z]*_[mf]r1_")  # brows and lashes (strands: blanking .zdd doesn't stop them)
+# Their own eyelash items stay in the lashes slot (0x83A664E7) and draw nothing:
+# - Lucia's 5305781B -> D76E68C3 -> 2D580594: D76E68C3's 0xB7D41D28 variant is all zeros, while 2D580594 already hides
+#   with the invisible piece (a2a07dbbc5a1491a); reparenting 5305781B straight to 2D580594 uses it.
+# - Jason's 5D08BCE5 -> 1C25D5E8: 1C25D5E8 has no hide variant at all; after story.split() moves the 7 NPCs off 5D08BCE5
+#   to 73C1EDB8, 1C25D5E8 has no other child and gets the invisible piece directly.
+LASHES_PARENT = {"lucia": (("5305781B", "2D580594"),)}
+LASHES_EMPTY = {"jason": (("1C25D5E8", "5D08BCE5"),)}
 
 
 def hidden_parents(target):
@@ -535,6 +543,17 @@ def hide_target(xml_text, kits_json, shared, carrier=CARRIER, target="jason", mi
         if goal and parent != goal:
             reparent(kid, parent, goal)
             hidden.append((kid, names[at]))
+    for item, goal in LASHES_PARENT.get(target, ()):
+        if item in recs and item not in shared:
+            parent = recs[item][1]
+            if parent != goal:
+                reparent(item, parent, goal)
+                recs[item] = (recs[item][0], goal)
+                hidden.append((item, names.get(parent, "lashes")))
+    for kit, item in LASHES_EMPTY.get(target, ()):
+        if kit in recs and item not in shared and {k for k, (_, p) in recs.items() if p == kit} == {item}:
+            empty_kit(lines, kit, nothing)
+            hidden.append((kit, names.get(kit, "lashes")))
     # kits of her own that draw a piece no hide list reaches: her teeth (teethmodular_fr1_000, no regions; the item
     # 9A20772D that 916 women share stays). Their Base draws nothing, as the invisible kits' Base does: all zeros.
     for kid in TARGETS[target].get("empty", ()):
