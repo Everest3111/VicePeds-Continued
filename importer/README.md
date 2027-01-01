@@ -200,7 +200,7 @@ a bone of the model's.
    blended along the game's spine and neck by height. Twist, hair and other extra bones give their weights to the
    nearest mapped bone above them. At most 4 weights per vertex.
 
-Blend shapes (facial expressions) aren't kept. three.js reads at most 4 bone weights per vertex, so models with more
+Blend shapes aren't kept: blinking, talking and, if switched on, expressions are rebuilt from them with bones. three.js reads at most 4 bone weights per vertex, so models with more
 lose the smallest ones.
 
 ## Tested
@@ -231,7 +231,7 @@ lose the smallest ones.
 - Models over 5 m can look choppy when they move in the game (a 9.15 m one did; the cause isn't settled). The importer warns under
   Fit and in the Install window (`TALL` in `src/main.js`).
 - Hair is solid: see-through parts of a texture get its average colour.
-- The face doesn't move, and the eyes are still.
+- Without ViceDynamics only the mouth of the face moves: the eyes are still.
 - A texture that repeats inside one triangle is cut at its edge.
 - Clothes that Jason shares with other characters can show over him when a mission dresses him in them.
 - After a game update, install again: the window says when that's needed.

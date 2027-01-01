@@ -63,7 +63,7 @@ where everything goes. Get them with **Save templates…** in the app. **Look at
 - They need weights, or nothing moves.
 - Any number of bones in a row works. A tail can be 20 cm to 3.5 m long, ears and hair 5 cm to 1.5 m.
 - A character with its own rig works too, when its bones have names like these. If one isn't found, pick it by hand in the bone list.
-- Up to 4 bones can hold one point. Bake shape keys in before you export, the game has none. Only the ones for the eyes are read (see below).
+- Up to 4 bones can hold one point. Bake shape keys in before you export, the game has none. Only the ones for the eyes, the mouth and the expressions are read (see below).
 - `.L` is the character's own left.
 
 ## Eyes and blinking
@@ -75,8 +75,32 @@ The importer finds them by itself on most avatars. You don't have to set anythin
 | Looking around | The eye bones, such as `LeftEye` or `Eye.L` |
 | Blinking | The shape that shuts the eyes, such as `EyeClosedLeft`, `eyeBlinkLeft` or `vrc.blink` |
 
-- **Test motion** shows both. If something looks wrong, choose the bones or the shape by hand at the right, under **Tail, ears, hair and eyes**, or turn it off there.
+- **Test motion** shows both. If something looks wrong, choose the bones or the shape by hand at the right, under **Tail, ears, hair, eyes and face**, or turn it off there.
 - What it can't find stays still. The character is saved all the same.
+
+## Talking and expressions
+
+New in 1.2.0-rc1.
+
+| What | Where it comes from | Needs |
+| --- | --- | --- |
+| **Talking** | The shape that opens the mouth, such as `A`, `vrc.v_aa` or `jawOpen`. Or a jaw bone, if your model has one | Nothing else |
+| **Expressions** (experimental, off at first) | Happy, angry, sad, surprised and content, from a VRM's own list or by name | ViceDynamics 0.16.0-rc1 or newer |
+
+- Both are at the right, under **Tail, ears, hair, eyes and face**. Press **▶** to see one on your model.
+- Tick **Expressions (Experimental)** to add them. The game can't use blend shapes, so they are rebuilt with bones: close, not exact. Pupils don't change their size.
+- If one looks wrong, choose another shape for it, or **not used**.
+
+## Moving any other bone
+
+New in 1.2.0-rc1. Needs ViceDynamics 0.16.0-rc1 or newer. Without it these parts stay still, and the character works as before.
+
+- **VRM:** nothing to do. Spring bones are read from the file, with their colliders, and listed under **Added parts**.
+- **Other models:** under **Added parts**, add a part and pick its bone. The bones below it follow by themselves. Good for a cape, a skirt, straps or a second tail.
+- Every part has five sliders: **Stiffness**, **Bounce**, **Follow the Body**, **Gravity** and **Maximum Bend**. **Test motion** shows them at work.
+- Too stiff? Lower **Follow the Body** first.
+- In the game they are in the ViceDynamics menu, under **Added Parts** with the character's name. Each can be switched off there.
+- There is room for 16 parts, and for 48 moving joints in all. If a model has more, some joints are left out and the importer says so.
 
 ## What else it can do
 
@@ -89,7 +113,7 @@ The importer finds them by itself on most avatars. You don't have to set anythin
 | **Rename** | Gives a saved character another name in the game's list |
 | **Rig model** | Gives bones to a model that has none |
 
-**What it doesn't do yet:** facial expressions, wings, and clothes to switch. Expressions need a model prepared by hand: here is the guide for [facial expressions](https://github.com/Everest3111/ViceDynamics/blob/main/docs/MODELS.md#facial-expressions-bones-for-brows-cheeks-and-mouth).
+**What it doesn't do yet:** wings, and clothes to switch. For a face with finer expressions than the importer makes, prepare the model by hand: here is the guide for [facial expressions](https://github.com/Everest3111/ViceDynamics/blob/main/docs/MODELS.md#facial-expressions-bones-for-brows-cheeks-and-mouth).
 
 ## When something goes wrong
 

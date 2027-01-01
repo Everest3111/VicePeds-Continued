@@ -2,6 +2,7 @@
 // arms up, elbows, marching, head and spine turns, fingers. Bends use the game bones' own axes.
 import * as THREE from "three";
 import { HALVES } from "./moving.js";
+import { AddedChain, keepOff } from "./added.js";
 import { TailChain, HairChain, smooth, hairShape, hairOf, tuneOf, normalSettings, math } from "./vicephysics.js";
 
 const LOOP = 10;
@@ -45,12 +46,27 @@ export class TestMotion {
         shape: tail ? { joint, tip: math.sub(math.mulS(joint[last].t, 2), joint[last - 1].t), ground: low < pelvis.t.z - 0.5 ? low - 0.05 : -100 }
           : hairShape({ kind: def.kind, place: rest.map(({ t }) => math.sub(t, skull.t)), tip: math.sub(toObject(tip), skull.t), down: def.down, side: def.side, turns: joint.map((j) => j.q) }, skull.q) };
     });
+    // The added parts, each against the bone it hangs on (added.js).
+    const spot = (n) => object(at(fitted.bones.get(n))), against = (on, p) => math.rot(math.conj(on.q), math.sub(p, on.t));
+    const around = (fitted.extra?.around || []).map(({ anchor, a, b, radius }) => ({ anchor, a: toObject(a), b: toObject(b), radius }));
+    this.around = around.map((o) => { const on = spot(o.anchor); return { anchor: o.anchor, a: against(on, o.a), b: against(on, o.b) }; });
+    this.extra = (fitted.extra?.chains || []).map(({ group, anchor, bones, joints, tip }) => {
+      const on = spot(anchor), mine = bones.map(([n]) => fitted.bones.get(n)), rest = mine.map((b) => object(at(b))), ends = [...joints.slice(1), tip].map(toObject);
+      return { group, anchor, chain: new AddedChain(), bones: mine.map((b) => ({ b, p: b.position.clone(), q: b.quaternion.clone() })),
+        shape: { joint: rest.map(({ t, q }) => ({ q: math.norm(math.mul(math.conj(on.q), q)), t: against(on, t) })), tip: against(on, toObject(tip)), keepOff: keepOff(ends, around) } };
+    });
     this.skull = skull.q;
     // The eyes: each bone's place on the head, and how far it goes, as the head sees it.
     const headBack = head.clone().invert(), flat = new THREE.Matrix3().setFromMatrix4(headBack);
     this.eyes = (fitted.eyes || []).map(({ role, name, ways }) => {
       const b = fitted.bones.get(name);
       return { role, b, p: b.position.clone(), q: b.quaternion.clone(), on: headBack.clone().multiply(at(b)), ways: ways.map((w) => w.clone().applyMatrix3(flat)), up: new THREE.Vector3(0, 1, 0).applyMatrix3(flat).normalize(), side: new THREE.Vector3(1, 0, 0).applyMatrix3(flat).normalize() };
+    });
+    // The face: the jaw turns, the others slide (faces.js). show: { id, t }, an expression to try out.
+    const deep = ({ name }) => { let n = 0; for (let b = fitted.bones.get(name); b; b = b.parent) n++; return n; }; // a bone before those that hang on it
+    this.face = [...(fitted.face?.jaw ? [{ name: "FB_Jaw" }] : []), ...(fitted.face?.bones || [])].sort((a, b) => deep(a) - deep(b)).map(({ name, ways }) => {
+      const b = fitted.bones.get(name);
+      return { b, p: b.position.clone(), q: b.quaternion.clone(), on: headBack.clone().multiply(at(b)), ways: ways && new Map([...ways].map(([id, w]) => [id, w.clone().applyMatrix3(flat)])), side: new THREE.Vector3(1, 0, 0).applyMatrix3(flat).normalize() };
     });
     this.speed = 0;
     this.clock = 0;
@@ -59,8 +75,9 @@ export class TestMotion {
   // The tail, ears and hair as ViceDynamics moves them in the game (vicephysics.js), on a body that goes PACE metres a second.
   swing(dt, pace = 0) {
     this.eyeTime = (this.eyeTime || 0) + dt;
+    this.act(dt); // before the eyes: two of the lids' bones hang on the face's
     this.look();
-    if (!this.sway.length) return;
+    if (!this.sway.length && !this.extra.length) return;
     const { values, floaty, world = false, level = 0 } = this.physics(), root = this.fitted.root, over = root.parent ? root.parent.matrixWorld : new THREE.Matrix4(), inside = over.clone().invert(), jobs = [];
     const now = (n) => { const m = inside.clone().multiply(this.fitted.bones.get(n).matrixWorld); return { t: toObject(new THREE.Vector3().setFromMatrixPosition(m)), q: turnOf(m) }; };
     const hips = now("SKEL_Pelvis"), head = now("SKEL_Head"), was = this.speed;
@@ -80,6 +97,11 @@ export class TestMotion {
       if (part.half.length) out = smooth(part.shape.joint, part.shape.tip, part.half, out);
       part.bones.forEach(({ b }, i) => jobs.push({ b, to: over.clone().multiply(new THREE.Matrix4().compose(fromObject(out[i].t), fromTurn(out[i].q), new THREE.Vector3(1, 1, 1))) }));
     }
+    const body = this.around.map(({ anchor, a, b }) => { const on = now(anchor); return { a: math.add(on.t, math.rot(on.q, a)), b: math.add(on.t, math.rot(on.q, b)) }; });
+    for (const part of this.extra) {
+      const g = this.fitted.extra.groups[part.group], out = part.chain.step(part.shape, { anchor: now(part.anchor), dt, turn: 0, speed: step.speed, values: g.values, body });
+      part.bones.forEach(({ b }, i) => jobs.push({ b, to: over.clone().multiply(new THREE.Matrix4().compose(fromObject(out[i].t), fromTurn(out[i].q), new THREE.Vector3(1, 1, 1))) }));
+    }
     const depth = (b) => (b.parent ? 1 + depth(b.parent) : 0), m = new THREE.Matrix4();
     for (const { b, to } of jobs.sort((x, y) => depth(x.b) - depth(y.b))) {
       m.copy(b.parent.matrixWorld).invert().multiply(to).decompose(b.position, b.quaternion, new THREE.Vector3());
@@ -87,10 +109,27 @@ export class TestMotion {
     }
   }
 
+  // Tries an expression out for three seconds: in, held, out. Talking opens the jaw a few times, as far as the model's own shape does.
+  act(dt) {
+    if (!this.face.length) return;
+    const s = this.show;
+    if (s) (s.t += dt) > 3 && (this.show = null);
+    const much = this.show ? THREE.MathUtils.smoothstep(s.t, 0, 0.4) * (1 - THREE.MathUtils.smoothstep(s.t, 2.5, 3)) : 0, head = this.fitted.bones.get("SKEL_Head").matrixWorld, m = new THREE.Matrix4();
+    this.faceShut = much * (this.fitted.face.shut.get(s?.id) || 0);
+    for (const f of this.face) {
+      const p = new THREE.Vector3(), turn = new THREE.Quaternion(), size = new THREE.Vector3(), way = f.ways && much ? f.ways.get(s.id) : null;
+      f.on.decompose(p, turn, size);
+      if (way) p.addScaledVector(way, much);
+      if (!f.ways && much && s.id === "talk") turn.premultiply(new THREE.Quaternion().setFromAxisAngle(f.side, much * 0.5 * (this.fitted.face.turn || 0.25) * (1 - Math.cos(s.t * 14))));
+      m.compose(p, turn, size).premultiply(head).premultiply(f.b.parent.matrixWorld.clone().invert()).decompose(f.b.position, f.b.quaternion, size);
+      f.b.updateMatrixWorld(true);
+    }
+  }
+
   // A blink every three seconds; in between the eyes look left, ahead, right, ahead, up and down.
   look() {
     if (!this.eyes.length) return;
-    const t = this.eyeTime, c = t % 3, shut = c < 0.09 ? c / 0.09 : c < 0.14 ? 1 : c < 0.3 ? 1 - (c - 0.14) / 0.16 : 0;
+    const t = this.eyeTime, c = t % 3, shut = Math.max(this.faceShut || 0, c < 0.09 ? c / 0.09 : c < 0.14 ? 1 : c < 0.3 ? 1 - (c - 0.14) / 0.16 : 0);
     const spots = [[1, 0], [0, 0], [-1, 0], [0, 0], [0, 1], [0, -1]], n = Math.floor(t / 1.5), k = THREE.MathUtils.smoothstep(t % 1.5, 0, 0.12);
     const [a, b] = [spots[(n + 5) % 6], spots[n % 6]], x = a[0] + (b[0] - a[0]) * k, y = a[1] + (b[1] - a[1]) * k;
     const head = this.fitted.bones.get("SKEL_Head").matrixWorld, m = new THREE.Matrix4(), way = new THREE.Vector3(), q = new THREE.Quaternion();
@@ -107,9 +146,9 @@ export class TestMotion {
   }
 
   rest() {
-    for (const { b, p, q } of this.eyes) b.position.copy(p), b.quaternion.copy(q);
+    for (const { b, p, q } of [...this.eyes, ...this.face]) b.position.copy(p), b.quaternion.copy(q);
     for (const n of this.touched) this.fitted.bones.get(n).quaternion.copy(this.fitted.restLocal.get(n));
-    for (const { bones } of this.sway) for (const { b, p, q } of bones) b.position.copy(p), b.quaternion.copy(q);
+    for (const { bones } of [...this.sway, ...this.extra]) for (const { b, p, q } of bones) b.position.copy(p), b.quaternion.copy(q);
     this.fitted.root.position.y = this.ground;
     this.fitted.root.updateMatrixWorld(true);
   }

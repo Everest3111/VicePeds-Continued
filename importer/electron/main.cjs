@@ -148,7 +148,7 @@ function savePhysics(slots, slot, physics) {
   const before = path.join(settings.vodkaFolder(), "mods", "VicePhysics");
   if (!fs.existsSync(folder) && fs.existsSync(before)) fs.renameSync(before, folder);
   const copyOf = (t, name) => path.join(kept, `${t} ${name.replace(/[^\p{L}\p{N} ()_-]/gu, "_")}.txt`);
-  const good = typeof physics === "string" && physics && physics.length <= 8192;
+  const good = typeof physics === "string" && physics && physics.length <= 32000;
   if (slot && slots[slot]) {
     if (good) fs.mkdirSync(kept, { recursive: true }), fs.writeFileSync(copyOf(slot, slots[slot]), physics);
     else fs.rmSync(copyOf(slot, slots[slot]), { force: true });
@@ -165,18 +165,18 @@ function savePhysics(slots, slot, physics) {
   }
 }
 
-// What the ViceDynamics that is there can do. there: it is; smooth: it moves a tail on twelve bones; fresh: it reads the files of new characters.
+// What the ViceDynamics that is there can do. there: it is; smooth: it moves a tail on twelve bones; fresh: it reads the files of new characters; added: it moves added parts; faces: it shows whole expressions.
 function dynamics() {
   const file = path.join(settings.vodkaFolder(), "mods", "ViceDynamics.asi");
-  if (!settings.isFile(file)) return { there: settings.isFile(path.join(settings.vodkaFolder(), "mods", "VicePhysics.asi")), smooth: false, fresh: false };
+  if (!settings.isFile(file)) return { there: settings.isFile(path.join(settings.vodkaFolder(), "mods", "VicePhysics.asi")), smooth: false, fresh: false, added: false, faces: false };
   const bytes = fs.readFileSync(file);
-  return { there: true, smooth: bytes.includes("six more bones in between"), fresh: bytes.includes("ViceDynamics\\New Characters") };
+  return { there: true, added: bytes.includes("added parts found"), faces: bytes.includes("parts or whole ones"), smooth: bytes.includes("six more bones in between"), fresh: bytes.includes("ViceDynamics\\New Characters") };
 }
 // The same text for a new character: mods\\ViceDynamics\\New Characters, under the name of its .character FILE. NOW: the file's
 // new name, when it gets another one. Only our own texts are taken away; one written by hand is kept as .bak.
 const newTextOf = (file) => path.join(settings.vodkaFolder(), "mods", "ViceDynamics", "New Characters", `${path.basename(file).replace(/\.character$/i, "")}.txt`);
 function saveNewPhysics(file, physics) {
-  const to = newTextOf(file), good = typeof physics === "string" && physics && physics.length <= 8192;
+  const to = newTextOf(file), good = typeof physics === "string" && physics && physics.length <= 32000;
   if (settings.isFile(to)) {
     if (!fs.readFileSync(to, "utf8").includes("Written by the importer")) {
       if (!good) return;

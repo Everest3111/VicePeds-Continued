@@ -86,6 +86,8 @@ check(["Specular", "Eye_Specular.L", "Cornea", "eyeShine", "Eyes Reflection"].ev
   bringBack(s, cornea.material);
   check(s.meshes.length === 2 && s.meshes[0] === cornea && cornea.visible, "   and comes back in its place");
   check(!leaveShine(src(box("Specular"))).length, "never the whole model");
+  const clear = () => { const lens = box("Lens"); Object.assign(lens.material, { transparent: true, opacity: 0, map: null }); return src(box("Eyes"), lens); };
+  check(leaveShine(clear(), "VRM").join() === "Lens" && !leaveShine(clear(), "FBX").length, "a layer a VRM says can't be seen goes; an FBX isn't believed");
 }
 
 // A strip of triangles in every hue: all colours have to survive, and neighbours have to stay joined.

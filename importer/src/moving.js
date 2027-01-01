@@ -152,8 +152,9 @@ export function partWeights(p, part, games, out, weight) {
 
 // What ViceDynamics has to know about this character, as the text file it reads. at: where the game's bones are now.
 // Its axes are the skeleton file's: x to the character's left, y backwards, z up; metres.
-export function settingsText({ parts, eyes, at, target, name }) {
-  if (!parts.size && !eyes) return "";
+export function settingsText({ parts, eyes, at, target, name, added }) {
+  const more = added ? added(at) : "";
+  if (!parts.size && !eyes && !more) return "";
   const rel = (p, from) => [p.x - from.x, -(p.z - from.z), p.y - from.y].map((x) => (Math.abs(x) < 5e-5 ? 0 : x).toFixed(4)).join(" ");
   const out = ["# Where this character's tail, ears, hair and eyes are, for ViceDynamics. Written by the importer when it was installed.",
     "# Lengths in metres: x to the character's left, y backwards, z up.",
@@ -173,5 +174,5 @@ export function settingsText({ parts, eyes, at, target, name }) {
     const ball = MOVING.find((m) => m.role === role);
     out.push([ball ? `eye ${role} ${ball.tags[0]}` : `lids ${role} ${LIDS[role][1]}`, rel(spot, at("SKEL_Head")), ...ways.map(way)].join("  "));
   }
-  return out.join("\n") + "\n";
+  return out.join("\n") + "\n" + more;
 }

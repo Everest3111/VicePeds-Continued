@@ -5,7 +5,9 @@ import { loadFiles, describeSource, describeLooks, checkSource, FORMATS, MODEL_E
 import { fixJob, applyFix, dropGlass, glassMeshes, stillBlank } from "./textures.js";
 import { SLOTS, SLOT, autoMap } from "./bonemap.js";
 import { MOVING, findMoving, PART } from "./moving.js";
+import { springParts, freeName, cleanName, NORMAL, VALUES, MOST_GROUPS, heavy } from "./added.js";
 import { shapeNames, blinkShapes, NO_BLINK } from "./eyes.js";
+import { FACES, faceShapes, findJaw, NO_FACE } from "./faces.js";
 import { canAdd, isMissing, otherSide } from "./placing.js";
 import { fit, FitError, bakeMesh } from "./fit.js";
 import { TARGETS } from "./skeleton.js";
@@ -28,6 +30,8 @@ const state = {
   map: new Map(),
   placed: new Map(), // joints put in place by hand: slot -> share of the height (placing.js), or null for a guess
   moving: new Map(), // tail, ears and hair for ViceDynamics: part -> its first bone (moving.js); empty: they stay stiff
+  added: { added: [], around: [] }, // dynamics on any other bone, and what those stay out of (added.js)
+  face: {}, // expression -> the shape chosen for it; not there: found by itself (faces.js). on: with expressions, not only talking
   past: [], // the mapping and placed joints before each change, for Undo
   placing: false,
   target: TARGETS.male,
@@ -185,6 +189,12 @@ viewer.onTick((dt) => {
 const physics = physicsPanel({
   host, status,
   who: () => (state.target.kind === "female" ? "lucia" : "jason"),
+  added: () => state.added.added,
+  // A slider of an added part: the fitted model holds the same numbers, only its text has to be written again.
+  tuned: () => {
+    saveMap();
+    if (state.fitted) state.fitted.physics = state.fitted.describe();
+  },
   // A change is seen on a body that moves.
   started: () => {
     if (!state.fitted || state.motion || state.mixer) return;
@@ -424,7 +434,7 @@ async function openFiles(files, via = host, part) {
 const chosen = () => {
   const { src } = state, name = (i) => src.info[i].name;
   return { version: 1, name: src.name, fileName: src.fileName, format: src.format, rigged: !!src.rigged, target: state.target.kind, heightMode: $("heightMode").value, height: $("heightValue").value,
-    map: [...state.map].map(([slot, i]) => [slot, name(i)]), placed: [...state.placed], moving: [...state.moving].map(([id, i]) => [id, name(i)]), blink: state.blink || "", own: $("gameOwn").checked, body: $("gameBody").checked, tracker: { ...tracker.want } };
+    map: [...state.map].map(([slot, i]) => [slot, name(i)]), placed: [...state.placed], moving: [...state.moving].map(([id, i]) => [id, name(i)]), added: { added: state.added.added.map((g) => ({ ...g, roots: g.roots.map(name) })), around: state.added.around.map((c) => ({ ...c, bone: name(c.bone) })) }, blink: state.blink || "", face: { ...state.face }, own: $("gameOwn").checked, body: $("gameBody").checked, tracker: { ...tracker.want } };
 };
 async function openProject(bytes, file, unpacked) {
   try {
@@ -447,6 +457,8 @@ async function openProject(bytes, file, unpacked) {
     tracker.want = c.tracker;
     state.map = bones(c.map, (id) => SLOT.has(id));
     state.moving = bones(c.moving, (id) => MOVING.some((m) => m.id === id));
+    state.added = readAdded(c.added, src) || { added: [], around: [] };
+    state.face = readFace(c.face, src);
     state.blink = c.blink === NO_BLINK || shapeNames(src).includes(c.blink) ? c.blink : "";
     if (c.blink === undefined) for (const [id, i] of findMoving(src.info, state.map)) if (PART.get(id).kind === "eye") state.moving.set(id, i);
     state.placed = new Map((c.placed || []).filter(([id, p]) => SLOT.has(id) && (p === null || (Array.isArray(p) && p.length === 3 && p.every(Number.isFinite)))));
@@ -737,7 +749,9 @@ function setSource(src, sameLook) {
   if (saved) state.map = saved;
   state.placed = loadPlaced(src);
   state.moving = loadMoving(src);
+  state.added = loadAdded(src);
   state.blink = loadBlink(src);
+  state.face = loadFace(src);
   try {
     tracker.want = JSON.parse(localStorage.getItem(mapKey(src) + ":tracker") || "null");
   } catch {
@@ -762,11 +776,21 @@ function saveMap() {
     localStorage.setItem(mapKey(state.src), JSON.stringify(names));
     localStorage.setItem(mapKey(state.src) + ":placed", JSON.stringify([...state.placed]));
     localStorage.setItem(mapKey(state.src) + ":tracker", JSON.stringify(tracker.want));
+    localStorage.setItem(mapKey(state.src) + ":parts", JSON.stringify(chosen().added));
+    localStorage.setItem(mapKey(state.src) + ":face", JSON.stringify(state.face));
     localStorage.setItem(mapKey(state.src) + ":blink", state.blink || "");
     localStorage.setItem(mapKey(state.src) + ":moving", JSON.stringify([...state.moving].map(([id, i]) => [id, state.src.info[i].name])));
   } catch {}
 }
 // The tail, ears and hair: as they were left for this model, or what its bones are named (as in the template skeletons).
+const readFace = (kept, src) => ({ ...(kept?.on === true ? { on: true } : {}), ...Object.fromEntries(FACES.filter((f) => kept?.[f.id] === NO_FACE || shapeNames(src).includes(kept?.[f.id])).map((f) => [f.id, kept[f.id]])) });
+function loadFace(src) {
+  try {
+    return readFace(JSON.parse(localStorage.getItem(mapKey(src) + ":face") || "null"), src);
+  } catch {
+    return {};
+  }
+}
 function loadBlink(src) {
   try {
     const was = localStorage.getItem(mapKey(src) + ":blink") || "";
@@ -789,6 +813,33 @@ function loadMoving(src) {
   }
   return src.bones.length ? findMoving(src.info, state.map) : new Map();
 }
+// The added parts as a project or the browser kept them: bones by name, every number within its limits.
+function readAdded(kept, src) {
+  if (!Array.isArray(kept?.added)) return null;
+  const at = new Map(src.info.map((b, i) => [b.name, i])), names = [], triple = (p) => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite);
+  const added = kept.added.filter((g) => g && Array.isArray(g.values) && g.values.length === VALUES.length && g.values.every(Number.isFinite)).map((g) => {
+    const name = freeName(g.name, names);
+    names.push(name);
+    return { name, on: g.on !== false, values: g.values.map((v, i) => Math.round(Math.max(VALUES[i].low, Math.min(VALUES[i].high, v)))), roots: [...new Set((g.roots || []).filter((n) => at.has(n)).map((n) => at.get(n)))] };
+  });
+  return { added: added.slice(0, MOST_GROUPS), around: (kept.around || []).filter((c) => c && at.has(c.bone) && triple(c.a) && triple(c.b) && c.radius > 0).map((c) => ({ bone: at.get(c.bone), a: c.a, b: c.b, radius: c.radius })) };
+}
+// A VRM's own springs. They know its tail, ears and hair better than our guess does: what they move isn't a part of its own any more. The eyes stay.
+function fromSprings(src) {
+  const eyes = [...state.moving].filter(([id]) => PART.get(id).kind === "eye").map(([, i]) => i), under = (i, set) => { for (let k = i; k >= 0; k = src.parent[k]) if (set.includes(k)) return true; return false; };
+  const made = springParts(src, new Set(state.map.values()), (i) => under(i, eyes)), all = made.added.flatMap((g) => g.roots);
+  for (const [id, i] of [...state.moving]) if (!eyes.includes(i) && all.some((r) => under(r, [i]) || under(i, [r]))) state.moving.delete(id);
+  return made;
+}
+function loadAdded(src) {
+  try {
+    const kept = readAdded(JSON.parse(localStorage.getItem(mapKey(src) + ":parts") || "null"), src);
+    if (kept) return kept;
+  } catch {
+    // unreadable: as the file has it
+  }
+  return fromSprings(src);
+}
 function loadPlaced(src) {
   try {
     const ok = ([id, p]) => SLOT.has(id) && (p === null || (Array.isArray(p) && p.length === 3 && p.every(Number.isFinite)));
@@ -799,7 +850,7 @@ function loadPlaced(src) {
 }
 // Every change to the mapping or to a placed joint goes through here, so Undo can take it back.
 function change(edit, focusOn) {
-  state.past.push([new Map(state.map), new Map(state.placed), new Map(state.moving)]);
+  state.past.push([new Map(state.map), new Map(state.placed), new Map(state.moving), structuredClone(state.added)]);
   if (state.past.length > 100) state.past.shift();
   edit();
   afterChange(focusOn);
@@ -813,7 +864,7 @@ function afterChange(focusOn) {
 function undo() {
   const before = state.past.pop();
   if (!before || !state.src) return;
-  [state.map, state.placed, state.moving] = before;
+  [state.map, state.placed, state.moving, state.added] = before;
   afterChange();
 }
 function loadSavedMap(src) {
@@ -837,6 +888,7 @@ $("clearMap").onclick = () => {
     state.map = new Map();
     state.placed = new Map();
     state.moving = new Map();
+    state.added = { added: [], around: [] };
   });
 };
 
@@ -911,7 +963,10 @@ function renderSlots() {
     g.append(h, rows);
     out.push(g);
   }
-  out.push(movingGroup());
+  // What moves comes first as soon as the body is done: below all the bones nobody would find it.
+  const done = !!src && SLOTS.every((s) => !s.required || state.map.has(s.id) || state.placed.has(s.id));
+  if (done) out.unshift(addedGroup(), movingGroup());
+  else out.push(movingGroup(), addedGroup());
   $("slots").replaceChildren(...out);
   renderSummary();
   updateSteps();
@@ -919,7 +974,7 @@ function renderSlots() {
 // Tail, ears and hair: only the first bone of each is picked, the rest follows by itself.
 function movingGroup() {
   const src = state.src, g = document.createElement("div"), h = document.createElement("h3"), rows = document.createElement("div");
-  const name = "Tail, ears, hair and eyes";
+  const name = "Tail, ears, hair, eyes and face";
   g.className = "group" + (closedGroups.has(name) ? " closed" : "");
   h.innerHTML = `<span class="name">${name}</span><span>${state.moving.size} / ${MOVING.length}</span>`;
   h.title = "They move in the game with the ViceDynamics plugin. Without it the character is saved with them still";
@@ -966,9 +1021,113 @@ function movingGroup() {
     sel.onchange = () => change(() => (state.blink = sel.value));
     row.append(label, sel);
     rows.append(row);
+    const jaw = findJaw(src.info, state.map.get("head") ?? -1, (i) => heavy(src, i));
+    for (const f of FACES) {
+      if (f.id !== "talk" && !state.face.on) continue;
+      const row = document.createElement("div"), label = document.createElement("label"), sel = document.createElement("select"), play = document.createElement("button"), own = f.id === "talk" && jaw >= 0;
+      const found = faceShapes(src, f.id).map((s) => s.name), now = own || faceShapes(src, f.id, state.face[f.id]).length > 0;
+      row.className = "slot moving face";
+      label.textContent = f.label;
+      label.title = f.id === "talk" ? "The model's shape with an open mouth. What it moves goes with the game's jaw, so the mouth moves when the character talks" : "The model's shape for this expression. ViceDynamics shows it when the game's own face would";
+      if (own) sel.append(new Option(`Jaw bone: ${src.info[jaw].name}`, "")), (sel.disabled = true);
+      else sel.append(new Option(found.length ? `Found: ${found.join(" + ")}` : "— none found —", ""), new Option("— not used —", NO_FACE), ...shapes.map((n) => new Option(n, n)));
+      sel.value = own ? "" : state.face[f.id] || "";
+      sel.onchange = () => change(() => (sel.value ? (state.face[f.id] = sel.value) : delete state.face[f.id]));
+      play.textContent = "▶";
+      play.title = "Show it on the model";
+      play.disabled = !now;
+      play.onclick = () => showFace(f.id);
+      row.append(label, sel, play);
+      rows.append(row);
+      if (f.id !== "talk") continue;
+      const more = document.createElement("label"), box = document.createElement("input");
+      more.className = "check";
+      more.title = "Smiles, brows and so on, made from the model's shapes. They come close, not exact: look at each with ▶";
+      box.type = "checkbox";
+      box.id = "expressions";
+      box.checked = !!state.face.on;
+      box.onchange = () => change(() => (box.checked ? (state.face.on = true) : delete state.face.on));
+      more.append(box, " Expressions (Experimental)");
+      rows.append(more);
+    }
   }
   g.append(h, rows);
   return g;
+}
+function showFace(id) {
+  if (!state.fitted?.face) return status("This model has no face to show yet: map every needed bone first.", true);
+  if (!state.motion) {
+    $("motionKind").value = "stand";
+    startMotion();
+  }
+  const at = viewer.jointPlace(null, "SKEL_Head");
+  if (at) viewer.focus(at.clone().setY(at.y + 0.03 * state.fitted.height), 0.2);
+  if (state.motion) state.motion.show = { id, t: 0 };
+}
+// Dynamics on any other bone. A part is one set of sliders (Physics) for one bone or many; the bones on them follow by themselves.
+const editAdded = (edit) => change(() => { const next = structuredClone(state.added); edit(next.added, next); state.added = next; });
+function addedGroup() {
+  const src = state.src, g = document.createElement("div"), h = document.createElement("h3"), rows = document.createElement("div"), name = "Added parts";
+  const free = src ? springsOf(src) : 0, el = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+  g.className = "group" + (closedGroups.has(name) ? " closed" : "");
+  h.append(el("span", { className: "name", textContent: name }), el("span", { textContent: state.added.added.length ? String(state.added.added.length) : "" }));
+  h.title = "Dynamics on any other bone: a skirt, a second tail, a scarf. They move in the game with the ViceDynamics plugin";
+  h.onclick = () => {
+    g.classList.toggle("closed");
+    g.classList.contains("closed") ? closedGroups.add(name) : closedGroups.delete(name);
+  };
+  rows.className = "rows";
+  const pick = (text, done) => { // a list of every bone, filled when it is opened
+    const sel = el("select", { disabled: !src });
+    sel.append(new Option(text, ""));
+    const fill = () => { if (!src || sel.dataset.full) return; boneOptions(sel); sel.options[0].textContent = text; };
+    for (const e of ["mousedown", "focus", "keydown"]) sel.addEventListener(e, fill);
+    sel.onchange = () => sel.value !== "" && done(Number(sel.value));
+    return sel;
+  };
+  const allowed = (i) => {
+    if ([...state.map.values()].includes(i)) return status(`${src.info[i].name} is one of the body's bones: the game moves it. Pick one that hangs on the body.`, true), renderSlots(), false;
+    return true;
+  };
+  state.added.added.forEach((part, at) => {
+    const title = el("input", { type: "text", value: part.name, maxLength: 31, title: "Its name, also in the game's menu" });
+    title.onchange = () => editAdded((l) => (l[at].name = freeName(title.value, l.filter((_, k) => k !== at).map((x) => x.name))));
+    const on = el("input", { type: "checkbox", checked: part.on, title: "Off: it stays still" });
+    on.onchange = () => editAdded((l) => (l[at].on = on.checked));
+    const tune = el("button", { textContent: "Tune", title: "Its sliders" });
+    tune.onclick = () => openAdded(at);
+    const gone = el("button", { textContent: "✕", title: "Take this part away. Its skin then follows the body" });
+    gone.onclick = () => editAdded((l) => l.splice(at, 1));
+    rows.append(el("div", { className: "addedHead" }, on, title, tune, gone));
+    const bones = el("div", { className: "addedBones" });
+    part.roots.forEach((i, k) => {
+      const chip = el("button", { textContent: `${src.info[i].name} ✕`, title: "Take this bone out of the part" });
+      chip.onclick = () => editAdded((l) => l[at].roots.splice(k, 1));
+      bones.append(chip);
+    });
+    bones.append(pick(part.roots.length ? "+ another bone" : "Pick its first bone", (i) => allowed(i) && editAdded((l) => l.forEach((x, n) => { x.roots = x.roots.filter((r) => r !== i); if (n === at) x.roots.push(i); }))));
+    rows.append(bones);
+  });
+  const more = pick("+ Add a part: pick its first bone", (i) => {
+    if (!allowed(i)) return;
+    if (state.added.added.length >= MOST_GROUPS) return status(`There can be ${MOST_GROUPS} added parts. Put more bones into one of them instead.`, true), renderSlots();
+    editAdded((l) => { l.forEach((x) => (x.roots = x.roots.filter((r) => r !== i))); l.push({ name: freeName(src.info[i].name, l.map((x) => x.name)), on: true, values: NORMAL(), roots: [i] }); });
+  });
+  more.id = "addPart";
+  more.title = "The bone where it leaves the body. The bones on it follow by themselves";
+  rows.append(more);
+  if (free) {
+    const again = el("button", { id: "vrmSprings", textContent: "As the VRM file has them", title: "Puts the spring bones of this VRM back, with their own numbers" });
+    again.onclick = () => change(() => (state.added = fromSprings(src)));
+    rows.append(again);
+  }
+  g.append(h, rows);
+  return g;
+}
+const springsOf = (src) => src.springs?.springs.length || 0;
+function openAdded(at) {
+  if (!physics.shown) $("physics").click();
+  physics.part(at);
 }
 // How much of the model to show around a joint, as a share of its height.
 const nearOf = (slot) => (slot.finger ? 0.14 : /\.(hand|foot|toe)$/.test(slot.id) ? 0.32 : slot.group === "Body" && slot.id !== "hips" ? 0.42 : 0.62);
@@ -1119,6 +1278,8 @@ function doFit() {
       placed: state.placed,
       moving: state.still ? new Map() : state.moving,
       blink: state.still ? NO_BLINK : state.blink,
+      face: { choices: state.face, moods: !!state.face.on && !(state.still || state.stillFace) },
+      added: state.still || state.stillAdded ? undefined : state.added,
     });
     state.fitted = fitted;
     viewer.setFitted(fitted);
@@ -1315,11 +1476,21 @@ function renderGame() {
     b.classList.toggle("on", b.dataset.slot === slot);
     b.disabled = gameState.busy;
   }
-  const why = cannotInstall(s);
+  // Two different things, so only one of them shows: somebody new, or somebody in a lead's place.
+  const fresh = gameState.mode !== "replace";
+  gameBox.classList.toggle("replace", !fresh);
+  for (const b of $("gameMode").children) {
+    b.classList.toggle("on", (b.dataset.mode === "replace") !== fresh);
+    b.disabled = gameState.busy;
+  }
+  $("gameSlotLabel").textContent = fresh ? "Body" : "Put in the place of";
+  for (const b of $("gameSlot").children) b.textContent = fresh ? (b.dataset.slot === "lucia" ? "Female" : "Male") : WHO[b.dataset.slot];
+  const why = fresh ? cannotSave(s) : cannotInstall(s);
   $("gameGo").disabled = gameState.busy || !s || !!why;
   $("gameNew").disabled = gameState.busy || !s || !!cannotSave(s);
   $("gameNew").textContent = gameState.replace && gameState.replace === gameName() ? "Yes, replace it" : "Save as new character";
-  $("gameNewRow").classList.toggle("hidden", !state.fitted || gameState.busy);
+  $("gameNewRow").classList.toggle("hidden", gameState.busy);
+  $("gameReplaceRow").classList.toggle("hidden", gameState.busy);
   $("gameName").disabled = gameState.busy;
   $("gameOwn").disabled = gameState.busy;
   $("gameBody").disabled = gameState.busy || !$("gameOwn").checked;
@@ -1335,10 +1506,10 @@ function renderGame() {
   if (s && s.shelf) $("gameSwap").textContent = `Bring back ${s.shelf}`;
   // install.py adds this to the name, and replaces a character only with one of the same name.
   const again = s && (s.slots ? s.slots[slot] : s.installed) === gameName() + ($("gameOwn").checked ? " (own proportions)" : "");
-  $("gameNote").textContent = !s || why || gameState.busy ? "" :
+  $("gameNote").textContent = !s || why || gameState.busy ? "" : fresh ? "They are in the game from its next start." :
     `Close the game before you install.${again ? " Installing replaces the one in the game now." : s.installed ? ` Installing keeps ${s.installed}, so you can bring that one back` + (s.shelf ? `, and deletes the older ${s.shelf} to make room.` : ".") : ""}`;
   const plain = state.fitted && !state.fitted.meshes.some((m) => [].concat(m.material).some((x) => x.map));
-  if (plain && $("gameNote").textContent) $("gameNote").textContent += " This model has no textures loaded, so he'll be one plain color. Drop the textures together with the model to add them.";
+  if (plain && $("gameNote").textContent) $("gameNote").textContent += " This model has no textures loaded, so they'll be one plain color. Drop the textures together with the model to add them.";
   if (why && !gameState.busy && !$("gameText").textContent) gameText(why);
 }
 const gameName = () => $("gameName").value.trim() || "Character";
@@ -1396,6 +1567,8 @@ async function runGame(action, start) {
   gameState.note = !parts ? "" : moves ? " Its moving parts are set up for ViceDynamics." : has.there ? " ViceDynamics is too old for its moving parts, so they stay still: update it, then save once more." : " Without ViceDynamics its tail, ears, hair and eyes stay still.";
   if (moves && parts && action === "install" && !$("gameOwn").checked)
     return gameText("Moving tails, ears, hair and eyes need the character's own proportions: tick that first, or clear them (on the right).", "err");
+  if (moves && parts && state.added.added.length && !has.added) gameState.note += " Its added parts stay still: they need ViceDynamics 0.16.0 or newer. Update it, then save once more.";
+  else if (moves && parts && state.fitted.face?.bones.length && !has.faces) gameState.note += " Its expressions need ViceDynamics 0.16.0 or newer: update it, then save once more.";
   const replace = !!gameState.replace && gameState.replace === gameName();
   gameState.busy = true;
   gameState.replace = "";
@@ -1404,19 +1577,21 @@ async function runGame(action, start) {
   renderGame();
   let r;
   try {
-    let bytes = null;
+    let bytes = null, sent = "";
     if (action === "install" || action === "character") {
       $("gameSteps").classList.remove("hidden");
       gameStep("export");
       gameProgress();
       if (parts && !moves) (state.still = true), doFit();
+      else if (parts && ((state.added.added.length && !has.added) || (state.fitted.face?.bones.length && !has.faces))) (state.stillAdded = !has.added), (state.stillFace = !has.faces), doFit();
       try {
         bytes = await exportBytes(EXPORTERS[0]);
       } finally {
-        if (state.still) (state.still = false), doFit();
+        sent = state.fitted?.physics;
+        if (state.still || state.stillAdded || state.stillFace) (state.still = state.stillAdded = state.stillFace = false), doFit();
       }
     }
-    r = await host.game(action, gameName(), bytes, { own: $("gameOwn").checked, body: $("gameBody").checked, replace, slot: gameSlot(), physics: moves ? state.fitted.physics : "" });
+    r = await host.game(action, gameName(), bytes, { own: $("gameOwn").checked, body: $("gameBody").checked, replace, slot: gameSlot(), physics: moves ? sent : "" });
   } catch (e) {
     console.error(e);
     r = { error: e.message };
@@ -1497,6 +1672,14 @@ for (const b of $("gameSlot").children)
     if (gameState.busy || gameSlot() === b.dataset.slot) return;
     $("target").value = b.dataset.slot === "lucia" ? "female" : "male";
     $("target").onchange();
+    gameText("");
+    renderGame();
+  };
+for (const b of $("gameMode").children)
+  b.onclick = () => {
+    if (gameState.busy) return;
+    gameState.mode = b.dataset.mode;
+    gameState.replace = "";
     gameText("");
     renderGame();
   };

@@ -4,6 +4,8 @@ import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { plainParts } from "./look.js";
 import { OTHER_EXT, readOther } from "./formats.js";
+import { readSprings } from "./added.js";
+import { readExpressions } from "./faces.js";
 import { dressBare, fromBottom, leaveShine } from "./textures.js";
 import { TGALoader } from "three/addons/loaders/TGALoader.js";
 
@@ -116,6 +118,12 @@ export async function loadFiles(files, host) {
         const role = roles.get(gltf.parser.associations.get(node)?.nodes);
         if (role) node.vrmHumanoidRole = role;
       });
+      if (extensions?.VRMC_vrm || extensions?.VRM) root.vrmExpressions = readExpressions(gltf.parser.json);
+      if (extensions?.VRMC_springBone || extensions?.VRM?.secondaryAnimation) {
+        const nodes = new Map();
+        root.traverse((o) => { const n = gltf.parser.associations.get(o)?.nodes; if (n !== undefined && !nodes.has(n)) nodes.set(n, o); });
+        root.vrmSprings = readSprings(gltf.parser.json, (i) => nodes.get(i));
+      }
     }
   } catch (e) {
     const msg = String(e && e.message ? e.message : e);
@@ -160,8 +168,8 @@ export function describeSource(loaded) {
 
   const parts = { meshes: [] };
   root.traverse((o) => o.isMesh && o.geometry && o.geometry.attributes.position && parts.meshes.push(o));
-  const shine = leaveShine(parts), meshes = parts.meshes;
-  const notes = [...(loaded.notes || []), ...(shine.length ? [{ level: "info", text: `Left out ${shine.join(", ")}: a clear layer that only makes the eyes shine, which the game would draw solid. Fix textures brings it back` }] : [])];
+  const shine = leaveShine(parts, String(loaded.format || "").toUpperCase()), meshes = parts.meshes;
+  const notes = [...(loaded.notes || []), ...(shine.length ? [{ level: "info", text: `Left out ${shine.join(", ")}: a clear layer the game would draw solid. Fix textures brings it back` }] : [])];
   const boneSet = new Set();
   root.traverse((o) => o.isBone && boneSet.add(o));
   for (const m of meshes) if (m.isSkinnedMesh) m.skeleton.bones.forEach((b) => b && boneSet.add(b));
@@ -228,6 +236,8 @@ export function describeSource(loaded) {
     bones,
     parent,
     depth,
+    expressions: root.vrmExpressions, // what its expressions are made of (faces.js)
+    springs: root.vrmSprings, // a VRM's own spring bones (added.js)
     info: bones.map((b, i) => ({ name: b.name || `bone ${i}`, humanoid: b.vrmHumanoidRole, parent: parent[i], depth: depth[i], weight: weight[i], children: children[i] })),
     snapshot: bones.map((b) => ({ p: b.position.clone(), q: b.quaternion.clone(), s: b.scale.clone() })),
     stats: {
@@ -250,6 +260,11 @@ export function checkSource(src, target) {
   const mb = (src.size / 1048576).toFixed(1);
   out.push({ level: "info", text: `${src.format}, ${mb} MB, ${s.meshes} mesh${s.meshes === 1 ? "" : "es"}, ${s.materials} material${s.materials === 1 ? "" : "s"}` });
   if (!s.meshes) out.push({ level: "error", text: "There's no mesh in this file" });
+  if (src.format === "VRM") {
+    const n = src.springs?.springs.length || 0;
+    out.push(n ? { level: "ok", text: `${n} spring bone group${n === 1 ? "" : "s"} in this VRM. What they move is on the right, under Added parts` }
+      : { level: "warn", text: "This VRM has no spring bones, so it brings no dynamics of its own. Add them on the right, under Added parts" });
+  }
   const doll = src.meshes.filter((m) => /delete_?me/i.test(m.name) || /delete_?me/i.test(m.parent?.name || ""));
   if (doll.length && doll.length < src.meshes.length) out.push({ level: "warn", text: "The template's doll is still in this file: delete both DELETE_ME objects and export again, or it goes into the game too" });
   if (!src.bones.length) out.push({ level: "warn", text: "No skeleton yet: press Rig model to give it one" });
@@ -269,7 +284,7 @@ export function checkSource(src, target) {
   if (src.missing.length)
     out.push({ level: "warn", text: `Missing texture${src.missing.length === 1 ? "" : "s"}: ${src.missing.slice(0, 6).join(", ")}${src.missing.length > 6 ? "…" : ""}. If you have them, drop them here.` });
   if (src.notes) out.push(...src.notes);
-  if (s.morphs) out.push({ level: "info", text: `Has blend shapes: these aren't kept` });
+  if (s.morphs) out.push({ level: "info", text: `Has blend shapes: talking, blinking and expressions are made from them, the others aren't kept` });
   if (src.animations.length) out.push({ level: "info", text: `${src.animations.length} animation${src.animations.length === 1 ? "" : "s"} in the file (not used)` });
   return out;
 }

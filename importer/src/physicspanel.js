@@ -1,14 +1,15 @@
 // The ViceDynamics settings, as in the game's menu (F4, Addons, ViceDynamics): what is moved here counts at once for the test
 // motion, and Save to game writes it where the mod reads it. They start as the game has them now.
 import { SETTINGS, FLOATY, keyOf, normalOf, normalSettings } from "./vicephysics.js";
+import { VALUES, NORMAL } from "./added.js";
 const $ = (id) => document.getElementById(id);
 const WHOSE = ["jason", "lucia", "custom"]; // the pages: who stands in a lead's place, and the characters somebody added
-const PARTS = [["tail", "Tail"], ["ear", "Ears"], ["hair", "Hair"]];
+const PARTS = [["tail", "Tail"], ["ear", "Ears"], ["hair", "Hair"], ["added", "Added"]];
 
 // app: { host, who() -> "jason" or "lucia", status(text, error, good), started() when a change should be seen }
 export function physicsPanel(app) {
   const panel = $("physPanel"), normal = () => ({ ...Object.fromEntries(WHOSE.map((who) => [who, normalSettings(who)])), floaty: false }), now = normal();
-  let saved = null, part = "tail", said = "", custom = false;
+  let saved = null, part = "tail", said = "", custom = false, which = 0;
   const whose = () => (custom ? "custom" : app.who());
   const all = (state) => Object.fromEntries([[FLOATY, state.floaty ? 1 : 0], ...WHOSE.flatMap((who) => SETTINGS.filter((s) => who !== "jason" || s.label !== "Front Hair Movement").map((s) => [keyOf(who, s), state[who][s.label]]))]);
   const changed = () => { const mine = all(now); return Object.keys(mine).filter((k) => mine[k] !== saved?.[k]); };
@@ -26,6 +27,7 @@ export function physicsPanel(app) {
     $("physWho").options[0].textContent = app.who() === "lucia" ? "Lucia" : "Jason";
     $("physFloaty").checked = now.floaty;
     for (const b of $("physParts").children) b.classList.toggle("on", b.dataset.part === part);
+    if (part === "added") return renderAdded();
     $("physRows").replaceChildren(...SETTINGS.filter((s) => s.part === part && (who !== "jason" || s.label !== "Front Hair Movement")).map((s) => {
       const row = document.createElement("label"), name = document.createElement("span"), value = document.createElement("b"), slider = document.createElement("input"), help = document.createElement("small");
       row.className = "physRow";
@@ -43,7 +45,41 @@ export function physicsPanel(app) {
     }));
     foot();
   }
+  // The parts the user added: their sliders belong to the model and are saved with it, not with the game's settings.
+  function renderAdded() {
+    const list = app.added(), rows = [];
+    which = Math.max(0, Math.min(which, list.length - 1));
+    if (list.length) {
+      const sel = document.createElement("select"), mine = list[which];
+      sel.id = "physAdded";
+      sel.append(...list.map((g, i) => new Option(g.name, String(i))));
+      sel.value = String(which);
+      sel.onchange = () => ((which = Number(sel.value)), render());
+      rows.push(sel, ...VALUES.map((s, i) => {
+        const row = document.createElement("label"), name = document.createElement("span"), value = document.createElement("b"), slider = document.createElement("input"), help = document.createElement("small");
+        row.className = "physRow";
+        name.textContent = s.label;
+        Object.assign(slider, { type: "range", min: s.low, max: s.high, step: 1 });
+        slider.value = mine.values[i];
+        const show = () => { value.textContent = `${mine.values[i]}${s.unit}`; row.classList.toggle("moved", mine.values[i] !== s.normal); };
+        slider.oninput = () => { mine.values[i] = Number(slider.value); show(); app.tuned(); app.started(); };
+        slider.ondblclick = () => { mine.values[i] = s.normal; app.tuned(); render(); };
+        slider.title = "Double-click: back to normal";
+        help.textContent = s.what;
+        show();
+        row.append(name, value, slider, help);
+        return row;
+      }));
+    }
+    $("physRows").replaceChildren(...rows);
+    foot();
+  }
   function foot() {
+    if (part === "added") {
+      $("physSave").disabled = true;
+      $("physNote").textContent = app.added().length ? "These are saved with your character. In the game they are under ViceDynamics, Added Parts." : "No added parts yet. Add one on the right, under Added parts.";
+      return;
+    }
     const n = changed().length;
     $("physSave").disabled = !app.host?.physics || !n;
     $("physNote").textContent = said || (!app.host?.physics ? "Saving to the game needs the desktop app." : !saved ? "" : n ? `${n} change${n === 1 ? "" : "s"} not saved to the game yet.` : "The same as in your game.");
@@ -65,6 +101,11 @@ export function physicsPanel(app) {
   $("physWho").onchange = () => ((custom = $("physWho").value === "custom"), (said = ""), render(), app.started());
   $("physFloaty").onchange = () => ((now.floaty = $("physFloaty").checked), (said = ""), foot(), app.started());
   $("physNormal").onclick = () => {
+    if (part === "added") {
+      const mine = app.added()[which];
+      if (mine) mine.values.splice(0, VALUES.length, ...NORMAL()), app.tuned();
+      return render();
+    }
     const who = whose();
     for (const s of SETTINGS) if (s.part === part) now[who][s.label] = normalOf(who, s);
     said = "";
@@ -84,6 +125,7 @@ export function physicsPanel(app) {
       $("physics").classList.toggle("on", on);
       if (on) render();
     },
+    part(i) { part = "added"; which = i; render(); },
     get shown() { return !panel.classList.contains("hidden"); },
     render: () => !panel.classList.contains("hidden") && render(),
     // What the test motion moves the tail, ears and hair with.

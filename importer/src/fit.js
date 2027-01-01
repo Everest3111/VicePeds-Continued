@@ -7,6 +7,8 @@
 import * as THREE from "three";
 import { SLOTS, SLOT } from "./bonemap.js";
 import { rest } from "./skeleton.js";
+import { layAdded, addedText, heavy } from "./added.js";
+import { layFace, faceText, findJaw, JAW } from "./faces.js";
 import { layParts, partWeights, settingsText, HALVES, PART } from "./moving.js";
 import { layEyes, LIDS } from "./eyes.js";
 import { isMissing, placeJoints, splitsFor, split, toShare } from "./placing.js";
@@ -187,6 +189,8 @@ function copyAttribute(attr) {
 // src: what describeSource() returned. map: Map slotId -> source bone index. target: a game skeleton.
 // options.heightMode: "model" (keep the model's own height), "target" (the game character's), "custom" (options.height).
 // options.moving: Map part id -> source bone index, the tail, ears and hair for ViceDynamics (see moving.js); none: they are stiff.
+// options.face: { choices, moods }: talking and expressions (see faces.js).
+// options.added: { added, around }: dynamics on other bones (see added.js).
 // options.placed: Map slotId -> where the user put that joint (see placing.js), or null for "wherever looks right".
 export function fit(src, map, target, options = {}) {
   const report = [];
@@ -434,8 +438,9 @@ export function fit(src, map, target, options = {}) {
     // Tail, ears and hair: spare bones go to them. What hangs on those bones stays where it was.
     const boneIndex = new Map(src.bones.map((b, i) => [b, i]));
     const movingBones = new Set();
-    let laid = { parts: new Map(), partOf: [] };
-    if (options.moving?.size) {
+    let laid = { parts: new Map(), partOf: [] }, extra = { groups: [], chains: [], around: [], holds: [] };
+    const addedParts = options.added?.added || [], bodyBones = new Set([...map.values(), ...spineChain, ...neckChain]);
+    if (options.moving?.size || addedParts.length) {
       const skin = src.meshes.filter((m) => m.isSkinnedMesh).map((mesh) => {
         const { skinIndex: SI, skinWeight: SW } = mesh.geometry.attributes;
         return { pos: bakeMesh(mesh, false).pos, holders: (v, add) => {
@@ -445,7 +450,7 @@ export function fit(src, map, target, options = {}) {
           }
         } };
       });
-      laid = layParts({ moving: options.moving, parent: src.parent, place: Jb, skin, body: new Set(map.values()), report });
+      laid = layParts({ moving: options.moving || new Map(), parent: src.parent, place: Jb, skin, body: new Set([...map.values(), ...addedParts.filter((g) => g.on).flatMap((g) => g.roots)]), report });
       for (const [id, part] of laid.parts) {
         part.games = part.def.bones.map(gi);
         if (part.games.some((g) => g === undefined)) throw new FitError(`This game skeleton has no spare bones for: ${part.def.label.toLowerCase()} (${id}).`);
@@ -456,6 +461,20 @@ export function fit(src, map, target, options = {}) {
         part.skinAt = between.flatMap((_, i) => [part.at[i], ((i + 0.5) / 6) * part.whole]);
         part.skinGames = between.flatMap((g, i) => [part.games[i], g]);
       }
+      // What the user added, or a VRM brought: on spare bones as well, each hanging on the game's bone next to it.
+      const slotAt = new Map([...map].map(([slot, i]) => [i, slot])), eyeBones = new Set(["L.eye", "R.eye"].map((id) => options.moving?.get(id)).filter((i) => i !== undefined));
+      const closest = (names, to) => names.reduce((a, b) => (newPos[gi(b)].distanceTo(to) < newPos[gi(a)].distanceTo(to) ? b : a));
+      extra = layAdded({ added: addedParts, around: options.added?.around || [], src, place: Jb, skin, report, stop: (i) => bodyBones.has(i) || !!laid.partOf[i] || eyeBones.has(i),
+        free: (name) => (movingBones.has(gi(name)) ? undefined : gi(name)),
+        anchorOf: (i, self) => {
+          for (let k = self ? i : src.parent[i]; k >= 0; k = src.parent[k]) {
+            if (slotAt.has(k) && slotAt.get(k) !== "neck") return SLOT.get(slotAt.get(k)).game;
+            if (neckChain.includes(k)) return closest(NECK.slice(0, -1), Jb(k));
+            if (spineChain.includes(k)) return closest(SPINE.slice(1), Jb(k));
+          }
+          return "SKEL_Pelvis";
+        } });
+      for (const c of extra.chains) c.bones.forEach(([, g], i) => { newPos[g] = c.joints[i].clone(); movingBones.add(g); });
     }
     // Eyes: only on a head of the model's own; a body from the game already uses these bones for its teeth.
     let eyes = null;
@@ -473,6 +492,29 @@ export function fit(src, map, target, options = {}) {
       if (eyes && eyes.bones.some((b) => gi(nameOf(b.role)) === undefined)) eyes = null;
       for (const b of eyes ? eyes.bones : []) (b.name = nameOf(b.role)), (b.game = gi(b.name)), (newPos[b.game] = b.at.clone()), movingBones.add(b.game);
     }
+    // Talking and expressions (faces.js), on a head of the model's own.
+    let face = null;
+    const jawBone = gameFace ? -1 : findJaw(src.info, map.get("head") ?? -1, (i) => heavy(src, i)), faceGame = new Map();
+    if (options.face && !gameFace) {
+      const eyeAt = (eyes ? eyes.bones : []).filter((b) => b.role === "left" || b.role === "right"), headAt = newPos[gi("SKEL_Head")];
+      const spot = eyeAt.length ? eyeAt.reduce((s, b) => s.add(b.at), new THREE.Vector3()).divideScalar(eyeAt.length) : headAt.clone().add(new THREE.Vector3(0, 0.04 * height, 0.04 * height));
+      face = layFace({ src, choices: options.face.choices, moods: options.face.moods !== false, jawAt: jawBone >= 0 && !laid.partOf[jawBone] && !extra.holds[jawBone] ? Jb(jawBone) : null, head: headAt, spot, height, report,
+        baked: (mesh, names) => bakeMesh(mesh, false, names),
+        jawHolds: (mesh, v) => {
+          const { skinIndex: SI, skinWeight: SW } = mesh.geometry.attributes;
+          let sum = 0;
+          for (let c = 0; mesh.isSkinnedMesh && c < 4; c++) if (SW.getComponent(v, c) && boneIndex.get(mesh.skeleton.bones[SI.getComponent(v, c)]) === jawBone) sum += SW.getComponent(v, c);
+          return sum;
+        }, freeLids: () => {
+          if (!eyes?.bones.some((b) => b.role === "along")) return false;
+          eyes.bones = eyes.bones.filter((b) => b.role !== "along");
+          for (const m of eyes.shares.values()) for (const s of m.values()) delete s.along;
+          return true;
+        }, lids: eyes && Object.fromEntries(eyes.bones.filter((b) => b.role === "down" || b.role === "up").map((b) => [b.role, b.ways[0]])), seen: (mesh, v) => eyes && eyes.shares.get(mesh)?.get(v) });
+      if (face?.jaw) newPos[gi(JAW)] = face.jaw.at.clone(), movingBones.add(gi(JAW)), faceGame.set(JAW, gi(JAW));
+      for (const b of face?.bones || []) newPos[gi(b.name)] = b.at.clone(), movingBones.add(gi(b.name)), faceGame.set(b.name, gi(b.name));
+    }
+    const headGame = gi("SKEL_Head");
     const eyeGame = new Map(eyes ? eyes.bones.map((b) => [b.role, b.game]) : []);
     const outBones = [];
     const byName = new Map();
@@ -532,7 +574,8 @@ export function fit(src, map, target, options = {}) {
       for (let k = i; k >= 0; k = src.parent[k]) if (rules[k]) return rules[k];
       return { g: gi("SKEL_ROOT") };
     };
-    const resolved = src.bones.map((_, i) => (laid.partOf[i] ? { part: laid.partOf[i] } : ruleFor(i)));
+    if (face?.jaw && !face.turn) rules[jawBone] = { g: gi(JAW) };
+    const resolved = src.bones.map((_, i) => extra.holds[i] || (laid.partOf[i] ? { part: laid.partOf[i] } : ruleFor(i)));
     const chains = {
       spine: { joints: SPINE.slice(1).map((n) => newPos[gi(n)]), bones: SPINE.slice(1).map(gi) },
       neck: { joints: NECK.map((n) => newPos[gi(n)]), bones: NECK.map(gi) },
@@ -547,12 +590,10 @@ export function fit(src, map, target, options = {}) {
 
     // 7. The fitted meshes.
     let zeroCount = 0;
-    let morphs = 0;
     const meshes = [];
     const p = new THREE.Vector3();
     for (const mesh of src.meshes) {
       const geo = mesh.geometry;
-      if (geo.morphAttributes && Object.keys(geo.morphAttributes).length) morphs++;
       const baked = bakeMesh(mesh, !!geo.attributes.normal);
       const n = geo.attributes.position.count;
       const skinIndex = new Uint16Array(n * 4);
@@ -595,6 +636,20 @@ export function fit(src, map, target, options = {}) {
           acc.forEach((a) => (a[1] *= (1 - of) / sum));
           for (const [role, w] of mine) acc.push([eyeGame.get(role), w]);
         }
+        const told = face && face.shares.get(mesh)?.get(v);
+        if (told) {
+          // What the eyes have stays theirs; the face's shares come out of the rest, whole, or its bones wouldn't bring the point far enough.
+          const taken = seen ? Math.min(1, Object.entries(seen).reduce((s, [role, w]) => s + (eyeGame.has(role) ? w : 0), 0)) : 0, eyeBones = new Set(eyeGame.values()), base = new Map();
+          for (let a = acc.length - 1; a >= 0; a--) if (!eyeBones.has(acc[a][0])) { const [g, w] = acc.splice(a, 1)[0]; if (g !== faceGame.get(JAW)) base.set(g, (base.get(g) || 0) + w); }
+          // The throat stays on the neck as it was; the rest of a face is the head's.
+          let under = [...base].sort((a, b) => b[1] - a[1]).slice(0, 2);
+          const held = under.reduce((s, [, w]) => s + w, 0);
+          under = under.length && under.some(([g, w]) => g !== headGame && w > 0.05 * held) ? under.map(([g, w]) => [g, w / held]) : [[headGame, 1]];
+          const room = 4 - (seen ? Object.keys(seen).length : 0) - under.length;
+          const mine = Object.entries(told).sort((a, b) => b[1] - a[1]).slice(0, Math.max(0, room)), want = mine.reduce((s, [, w]) => s + w, 0), k = want > 1 - taken ? (1 - taken) / want : 1, rest = Math.max(0, 1 - taken - want * k);
+          for (const [g, w] of under) acc.push([g, rest * w]);
+          for (const [name, w] of mine) acc.push([faceGame.get(name), w * k]);
+        }
         // Merge, keep the 4 largest, normalise.
         const merged = new Map();
         for (const [g, w] of acc) merged.set(g, (merged.get(g) || 0) + w);
@@ -624,7 +679,6 @@ export function fit(src, map, target, options = {}) {
       meshes.push(sm);
     }
     if (zeroCount) report.push({ level: "warn", text: `${zeroCount} vertices had no bone weights: tied to the nearest joint` });
-    if (morphs) report.push({ level: "info", text: `Blend shapes (facial expressions) on ${morphs} mesh${morphs === 1 ? "" : "es"} are not kept` });
 
     root.userData.characterswap = {
       tool: "VicePeds Continued Importer",
@@ -634,16 +688,21 @@ export function fit(src, map, target, options = {}) {
       boneMap: Object.fromEntries([...map].map(([slot, i]) => [slot, src.bones[i].name])),
       ...(placed.size ? { placed: [...placed.keys()] } : {}),
     };
-    const physics = settingsText({ parts: laid.parts, eyes, // the hips stay where the game has them (tools/zdd/skeleton.py, KEEP)
-      at: (n) => (n === "SKEL_Pelvis" ? gp(n) : newPos[gi(n)]), target: target.kind, name: src.name || src.fileName });
-    if (physics) root.userData.characterswap.vicephysics = physics;
+    // Again after a slider of an added part moved: nothing but the numbers in the text changes then.
+    const describe = () => {
+      const physics = settingsText({ parts: laid.parts, eyes, added: (at) => addedText(extra, at) + faceText(face, at), // the hips stay where the game has them (tools/zdd/skeleton.py, KEEP)
+        at: (n) => (n === "SKEL_Pelvis" ? gp(n) : newPos[gi(n)]), target: target.kind, name: src.name || src.fileName });
+      if (physics) root.userData.characterswap.vicephysics = physics;
+      return physics;
+    };
+    const physics = describe();
     // Where each joint ended up, and how to say a place as a share of the height (for placing by hand).
     const rootZ = gp("SKEL_ROOT").z;
     const joints = new Map([...where].filter(([id]) => R0.index.has(SLOT.get(id).game)));
     const share = (p) => toShare(p, height, target.feetY, rootZ);
     const restLocal = new Map(outBones.map((b) => [b.name, b.quaternion.clone()]));
     const restPos = new Map(outBones.map((b) => [b.name, b.position.clone()]));
-    return { root, bones: byName, skeleton, meshes, report, height, half: wide * k, restLocal, restPos, anchors: [...anchors.keys()], joints, share, added, physics, parts: laid.parts, eyes: eyes && eyes.bones };
+    return { root, bones: byName, skeleton, meshes, report, height, half: wide * k, restLocal, restPos, anchors: [...anchors.keys()], joints, share, added, physics, parts: laid.parts, extra, describe, eyes: eyes && eyes.bones, face };
   } finally {
     // Leave the original standing upright at the fitted size, but unposed.
     const keep = { p: src.norm.position.clone(), q: src.norm.quaternion.clone(), s: src.norm.scale.clone() };

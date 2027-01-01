@@ -59,7 +59,8 @@ const UNREAL = (n) => {
   return f ? `${f[1].toLowerCase()}_0${f[2]}${side}` : n;
 };
 
-function build(file, rename, transform) {
+// vrm(json, at): adds a VRM's own things; those models are in metres. at(name): the number of its node.
+function build(file, rename, transform, vrm) {
   const P = joints.map((j) => transform(j.p.clone()));
   // World rotation of each bone: +Y along the bone towards its first child.
   const W = joints.map((j, i) => {
@@ -148,7 +149,7 @@ function build(file, rename, transform) {
   const bodyNode = nodes.length;
   nodes.push({ name: "Body", mesh: 0, skin: 0 });
   const armature = nodes.length;
-  nodes.push({ name: "Armature", children: [0] });
+  nodes.push({ name: "Armature", children: [0], ...(vrm ? { scale: [0.01, 0.01, 0.01] } : {}) });
   const json = {
     asset: { version: "2.0", generator: "VicePeds test model" },
     scene: 0,
@@ -161,6 +162,7 @@ function build(file, rename, transform) {
     bufferViews: views,
     buffers: [{ byteLength: offset }],
   };
+  if (vrm) vrm(json, (name) => byName.get(name));
   const bin = new Uint8Array(offset + ((4 - (offset % 4)) % 4));
   let o = 0;
   for (const p of parts) bin.set(p, o), (o += p.length);
@@ -200,3 +202,26 @@ segs.push(["Tail5", "Tail_End", 7, 7], ["Tail3", "TailFin", 4, 4], ["Hair", "Hai
 for (const S of ["Left", "Right"]) segs.push([`${S}Ear`, `${S}EarTip`, 6, 3], [`${S}EarTip`, `${S}EarTip_End`, 4, 2]);
 build("blocky_furry.glb", (n) => `mixamorig:${n}`, same);
 build("blocky_furry_zup.glb", (n) => n, zUp);
+// The same as a VRM, with a skirt of eight strands: version 0 (facing the other way) and version 1. Their springs are read by src/added.js.
+const strands = [];
+for (let s = 0; s < 8; s++) {
+  const a = (s / 8) * 2 * Math.PI, x = Math.sin(a), z = Math.cos(a);
+  for (let j = 0; j < 4; j++) more(`Skirt${s}_${j}${j === 3 ? "_End" : ""}`, j ? `Skirt${s}_${j - 1}` : "Hips", [x * (17 + j * 3), 97 - j * 11, z * (13 + j * 3)]);
+  for (let j = 0; j < 3; j++) segs.push([`Skirt${s}_${j}`, `Skirt${s}_${j + 1}${j === 2 ? "_End" : ""}`, 10, 2]);
+  strands.push(`Skirt${s}_0`);
+}
+const ROLES = { hips: "Hips", spine: "Spine", chest: "Spine1", upperChest: "Spine2", neck: "Neck", head: "Head" };
+for (const S of ["Left", "Right"]) for (const [role, bone] of Object.entries({ Shoulder: "Shoulder", UpperArm: "Arm", LowerArm: "ForeArm", Hand: "Hand", UpperLeg: "UpLeg", LowerLeg: "Leg", Foot: "Foot", Toes: "ToeBase" })) ROLES[S.toLowerCase() + role] = S + bone;
+const numbered = (n) => `J_${byName.get(n)}`, turned = (p) => p.set(-p.x, p.y, -p.z);
+build("blocky_0.vrm", numbered, turned, (json, at) => {
+  const legs = ["LeftUpLeg", "RightUpLeg"].map((n) => ({ node: at(n), colliders: [0, 12, 24].map((y) => ({ offset: { x: 0, y, z: 0 }, radius: 9 })) }));
+  json.extensions = { VRM: { specVersion: "0.0", humanoid: { humanBones: Object.entries(ROLES).map(([bone, n]) => ({ bone, node: at(n) })) }, secondaryAnimation: { boneGroups: [
+    { comment: "Skirt", stiffiness: 0.6, gravityPower: 0.4, gravityDir: { x: 0, y: -1, z: 0 }, dragForce: 0.4, center: -1, hitRadius: 0.02, bones: strands.map(at), colliderGroups: [0, 1] },
+    { comment: "Hair", stiffiness: 1, gravityPower: 0, gravityDir: { x: 0, y: -1, z: 0 }, dragForce: 0.5, center: -1, hitRadius: 0.02, bones: [at("Hair")], colliderGroups: [] }], colliderGroups: legs } } };
+});
+build("blocky_1.vrm", numbered, same, (json, at) => {
+  const joint = (n) => ({ node: at(n), stiffness: 0.6, gravityPower: 0.4, gravityDir: [0, -1, 0], dragForce: 0.4, hitRadius: 0.02 });
+  json.extensions = { VRMC_vrm: { specVersion: "1.0", humanoid: { humanBones: Object.fromEntries(Object.entries(ROLES).map(([role, n]) => [role, { node: at(n) }])) } },
+    VRMC_springBone: { specVersion: "1.0", colliders: ["LeftUpLeg", "RightUpLeg"].map((n) => ({ node: at(n), shape: { capsule: { offset: [0, 0, 0], tail: [0, 30, 0], radius: 9 } } })), colliderGroups: [{ colliders: [0, 1] }],
+      springs: strands.map((n) => ({ name: "Skirt", joints: [0, 1, 2, 3].map((j) => joint(n.replace("_0", `_${j}${j === 3 ? "_End" : ""}`))), colliderGroups: [0] })) } };
+});

@@ -128,6 +128,8 @@
   .slot.missing select { border-color: var(--red); color: #ffc4bb; }
   .slot button { padding: 2px 0; line-height: 1.3; color: var(--dim); background: none; opacity: .6; }
   .slot:hover button, .slot.sel button, .slot button:focus-visible, .slot button.on { opacity: 1; }
+  .addedHead { display: grid; grid-template-columns: 18px 1fr auto 24px; gap: 6px; align-items: center; padding: 6px 4px 2px 10px; } .addedHead input[type=text] { min-width: 0; width: 100%; padding: 3px 6px; } .addedHead button { padding: 2px 6px; }
+  .addedBones { display: flex; flex-wrap: wrap; gap: 4px; padding: 2px 4px 8px 34px; } .addedBones button { padding: 1px 7px; font-size: 12px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .addedBones select { min-width: 0; max-width: 100%; padding: 1px 2px; }
   .slot button.on { color: var(--ink); background: var(--warn); }
 
   #placePanel, #animPanel, #rigPanel, #texPanel { position: absolute; left: 12px; border-radius: 12px; background: rgba(11, 32, 44, .95); }
@@ -207,6 +209,8 @@
   #helpBox td { padding: 5px 0; color: var(--soft); } #helpBox td:first-child { width: 120px; }
   #gameBox p { margin: 0 0 14px; color: var(--soft); overflow-wrap: anywhere; }
   #gameBox p:empty { display: none; }
+  #gameBox:not(.replace) .forReplace, #gameBox.replace .forNew { display: none !important; }
+  #gameMode { display: flex; border-right: 0; margin: 0 0 18px; } #gameMode button { flex: 1; padding: 9px 12px; }
   #gameSlotRow { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; color: var(--soft); }
   #gameSlotRow .seg { border-right: 0; } #gameSlotRow .seg button { min-width: 86px; }
   #gameBox p b { color: var(--text); font-weight: 600; }
@@ -437,28 +441,27 @@
 </div></div>
 <div id="autoBox"><div class="card"><h3>Autosaves</h3><p>Opening one puts it in place of what is open now. How often, and how many are kept, is in the settings (the cog).</p><div id="autoRows"></div><div class="buttons"><button id="autoClose">Close</button></div></div></div>
 <div id="gameBox"><div class="card"><h3>Install into game</h3>
-  <p id="gameNow"></p>
-  <div id="gameSlotRow">Put in the place of <div class="seg" id="gameSlot"><button data-slot="jason">Jason</button><button data-slot="lucia">Lucia</button></div></div>
+  <div class="seg" id="gameMode"><button data-mode="new">New character</button><button data-mode="replace">Replace Jason or Lucia</button></div>
+  <p id="gameNow" class="forReplace"></p>
+  <div id="gameSlotRow"><span id="gameSlotLabel">Body</span><div class="seg" id="gameSlot"><button data-slot="jason">Jason</button><button data-slot="lucia">Lucia</button></div></div>
   <label id="gameNameRow">Name <input id="gameName" maxlength="60" spellcheck="false"></label>
-  <label id="gameOwnRow" class="check"><input id="gameOwn" type="checkbox" checked> <span><b>Keep the model's own proportions</b><br>Gives
+  <label id="gameOwnRow" class="check forReplace"><input id="gameOwn" type="checkbox" checked> <span><b>Keep the model's own proportions</b><br>Gives
     the character a skeleton with this model's bone lengths, instead of reshaping the model to fit the game character's. Best
     for models built very differently.</span></label>
-  <label id="gameBodyRow" class="check"><input id="gameBody" type="checkbox" checked> <span><b>Collision that fits the model</b><br>A
+  <label id="gameBodyRow" class="check forReplace"><input id="gameBody" type="checkbox" checked> <span><b>Collision that fits the model</b><br>A
     small model gets a small body to hit and to fit through gaps, and a giant a big one. Off: the game character's own size. Needs
     the model's own proportions.</span></label>
-  <p id="gameNewRow" class="small"><b>Install</b> puts the character in Jason's or Lucia's place; the other one keeps the character they have. <b>Save as new character</b> makes a new person
-    instead: a file in the game's Custom Characters folder, which the game loads when it starts. Nobody is replaced, you can have
-    many, and the two options above don't matter: a new character always keeps the model's own proportions. Its tail, ears, hair and eyes move with ViceDynamics. The game skeleton
-    you fitted to decides the body: male gives a man's, female a woman's (Lucia's skeleton).</p>
+  <p id="gameNewRow" class="small forNew">Adds somebody new to the game's Custom Characters, and Jason and Lucia stay as they are. You can have many. The body decides how they walk and move: male like Jason, female like Lucia.</p>
+  <p id="gameReplaceRow" class="small forReplace">Your character takes the place of Jason or Lucia in the whole game. The other one keeps the character they have.</p>
   <p id="gameTall" class="hidden"></p>
   <div id="gameProgress" class="hidden"><div id="gameBar" role="progressbar" aria-label="Install" aria-valuemin="0" aria-valuemax="100"><i></i></div><span id="gameTime"></span></div>
   <ul id="gameSteps" class="list hidden"></ul>
   <p id="gameText"></p>
   <p id="gameNote" class="small"></p>
-  <div id="savedOnes" class="hidden"><h4>Saved characters</h4><p class="small">What they are called in the game's list. A new name shows from the next start of the game; the character stays the same.</p><div id="savedRows"></div><p id="savedNote" class="small"></p></div>
+  <div id="savedOnes" class="hidden forNew"><h4>Saved characters</h4><p class="small">What they are called in the game's list. A new name shows from the next start of the game; the character stays the same.</p><div id="savedRows"></div><p id="savedNote" class="small"></p></div>
   <div class="buttons">
-    <button id="gameNormal" class="hidden">Back to normal Jason</button><button id="gameSwap" class="hidden"></button>
-    <div class="grow"></div><button id="gameClose">Close</button><button id="gameNew">Save as new character</button><button id="gameGo" class="primary">Install</button>
+    <button id="gameNormal" class="hidden forReplace">Back to normal Jason</button><button id="gameSwap" class="hidden forReplace"></button>
+    <div class="grow"></div><button id="gameClose">Close</button><button id="gameNew" class="primary forNew">Save as new character</button><button id="gameGo" class="primary forReplace">Install</button>
   </div></div></div>
 <script src="dist/app.js"></script>
 </body>
