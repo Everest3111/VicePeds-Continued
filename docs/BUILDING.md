@@ -18,8 +18,8 @@ everything and runs the tests. Nothing is copied into the game.
 | the importer | `VicePeds Continued Importer\VicePeds Continued Importer.exe` |
 | the release .zip files, with `-Package` | `release` |
 
-To work on the importer alone: `npm ci`, then `npm start` in `importer/`. npm asks before it runs esbuild's and Electron's
-install scripts; both are needed.
+To work on the importer alone: `npm ci`, then `npm start` in `importer/`. npm may ask before it runs esbuild's
+install script; it is needed. Electron downloads itself the first time it starts.
 
 ## What is where
 
