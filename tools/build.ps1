@@ -24,7 +24,7 @@ function Get-Source($folder, $url, $commit, $patch) {
   Invoke-Tool git @("-C", "external\$folder", "-c", "advice.detachedHead=false", "checkout", "--quiet", $commit)
   if ($patch) { Invoke-Tool git @("-C", "external\$folder", "apply", "--whitespace=nowarn", "$Root\patches\$patch") }
 }
-Get-Source "vicehook" "https://github.com/0x000NULL/vicehook" "baeb45c9808c0c88f282f239c06ed4e7868732cb" $null
+Get-Source "vicehook" "https://github.com/0x000NULL/vicehook" "d8f12019bdfceef918055c56d00c7e937dcc3284" $null
 Get-Source "vicerpf" "https://github.com/0x000NULL/vicerpf" "96f762cb0251befcc72c52c0fc0913248b900155" "vicerpf.patch"
 Get-Source "vicerpf-carve" "https://github.com/0x000NULL/vicerpf" "96f762cb0251befcc72c52c0fc0913248b900155" "vicerpf-carve.patch"
 
