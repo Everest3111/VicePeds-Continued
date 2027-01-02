@@ -141,6 +141,38 @@ fn insert(text: &mut String, after: &str, items: &[(String, &str)]) -> Result<()
     Ok(())
 }
 
+/// A weapon or car mod's common.rpf names its copies of the game's archives, vicerpf/addon/*.rpf, which are inside
+/// script.rpf. Kept in loader\base it outlives that mod, and the game stops on the missing archives: set it aside.
+fn drop_stale_base(exe: &Exe, at: &Place, log: &mut String) -> Result<()> {
+    const ADDON: &str = "$(target)/vicerpf/addon/";
+    let kept = at.base(COMMON);
+    if !kept.is_file() { return Ok(()) }
+    let common = open(exe, &kept)?;
+    let meta = write::naming(exe, "a.meta").1;
+    let mut named = std::collections::BTreeSet::new();
+    for e in common.entries.iter().filter(|e| e.ty == meta) {
+        let text = String::from_utf8_lossy(&common.read(exe, e)?).into_owned();
+        named.extend(text.split(ADDON).skip(1).filter_map(|x| x.split_once('<')).map(|x| format!("vicerpf/addon/{}", x.0)));
+    }
+    if named.is_empty() { return Ok(()) }
+    let script = Some(at.out("script.rpf")).filter(|p| p.is_file()).unwrap_or_else(|| at.game.join("script.rpf"));
+    if script.is_file() {
+        let a = Archive::open(exe, &script)?;
+        named.retain(|n| !has(exe, &a, n));
+    }
+    if named.is_empty() { return Ok(()) }
+    let mut aside = kept.with_file_name("common.rpf.set-aside");
+    for n in 2.. {
+        if !aside.exists() { break }
+        aside = kept.with_file_name(format!("common.rpf.set-aside{n}"));
+    }
+    rename(&kept, &aside)?;
+    let missing = named.into_iter().collect::<Vec<_>>().join(", ");
+    writeln!(log, "the other mod's common.rpf in loader\\base was set aside as {}: it needs {missing}, which is not in script.rpf. \
+        The game's own is used now. If that mod is still wanted, install it again.", aside.file_name().unwrap_or_default().to_string_lossy())?;
+    Ok(())
+}
+
 /// Builds the two files for LIST below TO.
 fn build(exe: &Exe, at: &Place, list: &[Character], to: &Path) -> Result<()> {
     // the game's lists of people and outfits as they are now (the importer's Jason changes the archive they are in)
@@ -246,7 +278,7 @@ fn load(at: &Place, log: &mut String) -> Result<()> {
     if off { files.clear() }
     let mine: Vec<Value> = files.iter().map(|p| json!([p.file_name().unwrap().to_string_lossy(), mark(p)])).collect();
     let theirs = ["common.rpf", "packs.rpf", STORE, "game_scarlett_master.exe"].map(|f| mark(&at.game.join(f)));
-    let now = json!([VERSION, mine, theirs, mark(&at.out("packs.rpf"))]);
+    let now = json!([VERSION, mine, theirs, mark(&at.out("packs.rpf")), mark(&at.out("script.rpf"))]);
     let record = at.loader.join("state.json");
     let state = at.state();
     let places = || FILES.map(|f| (f, mark(&at.out(f)))).into_iter().collect::<std::collections::BTreeMap<_, _>>();
@@ -271,6 +303,8 @@ fn load(at: &Place, log: &mut String) -> Result<()> {
             rename(&at.out(rel), &at.base(rel))?;
         }
     }
+    let checked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| drop_stale_base(&exe, at, log))).unwrap_or_else(|_| bail!("the file isn't as expected"));
+    if let Err(e) = checked { writeln!(log, "could not check the other mod's common.rpf in loader\\base, so it is built on as before: {e:#}")? }
     let temp = at.loader.join("new");
     let _ = std::fs::remove_dir_all(&temp);
     let mut fault = String::new();
@@ -364,5 +398,114 @@ fn main() {
     if let Err(e) = run() {
         eprintln!("{e:#}");
         std::process::exit(1);
+    }
+}
+
+/// Run with CC_TEST_GAME (a clean game folder, only read), CC_TEST_CHARACTER (a .character file) and CC_TEST_DIR.
+#[cfg(test)]
+mod tests {
+    use super::*;
+    const WEAPONS: &str = "changesets/ccs_core_weapon.meta";
+    const ADDONS: [&str; 2] = ["vicerpf/addon/weapon_metadata.rpf", "vicerpf/addon/weapons.rpf"];
+
+    fn env(k: &str) -> PathBuf { PathBuf::from(std::env::var_os(k).unwrap_or_else(|| panic!("set {k}"))) }
+
+    /// A new mods folder with one character in it.
+    fn place(name: &str) -> Place {
+        let mods = env("CC_TEST_DIR").join(name);
+        let _ = std::fs::remove_dir_all(&mods);
+        let folder = mods.join("Custom Characters");
+        std::fs::create_dir_all(folder.join("loader")).unwrap();
+        std::fs::create_dir_all(mods.join("rpf")).unwrap();
+        std::fs::copy(env("CC_TEST_CHARACTER"), folder.join("test.character")).unwrap();
+        Place { loader: folder.join("loader"), folder, mods, game: env("CC_TEST_GAME") }
+    }
+
+    fn write_rpf(exe: &Exe, at: &Place, to: &Path, new: Vec<(&str, Vec<u8>)>) {
+        let from = open(exe, &at.game.join(COMMON)).unwrap();
+        let changes = new.into_iter().map(|(name, bytes)| {
+            let (h, ty, hash32) = write::naming(exe, name);
+            Change { virt: None, name: h, hash32, ty, bytes, raw: ty == Some(0) }
+        }).collect();
+        let mut f = std::fs::File::create(to).unwrap();
+        write::rebuild(exe, &from, changes, &mut f).unwrap();
+    }
+
+    /// Another mod's common.rpf, as a weapon mod leaves it.
+    fn weapon_mod(exe: &Exe, at: &Place) {
+        let game = open(exe, &at.game.join(COMMON)).unwrap();
+        let text = String::from_utf8(cat(exe, &game, WEAPONS).unwrap()).unwrap()
+            .replace("$(target)/packs/base/data/weapons/weapon_metadata.rpf", &format!("$(target)/{}", ADDONS[0]))
+            .replace("$(target)/models/weapons.rpf", &format!("$(target)/{}", ADDONS[1]));
+        assert_eq!(text.matches("vicerpf/addon").count(), 2);
+        write_rpf(exe, at, &at.out(COMMON), vec![(WEAPONS, text.into_bytes())]);
+    }
+
+    fn addon_script(exe: &Exe, at: &Place) {
+        write_rpf(exe, at, &at.out("script.rpf"), ADDONS.iter().map(|n| (*n, vec![1u8; 64])).collect());
+    }
+
+    fn run(at: &Place) -> String {
+        let mut log = String::new();
+        load(at, &mut log).unwrap();
+        println!("{log}");
+        log
+    }
+
+    fn names_addons(exe: &Exe, at: &Place) -> bool {
+        let a = open(exe, &at.out(COMMON)).unwrap();
+        String::from_utf8(cat(exe, &a, WEAPONS).unwrap()).unwrap().contains("vicerpf/addon")
+    }
+
+    fn exe() -> Exe { Exe::load(&env("CC_TEST_GAME").join("game_scarlett_master.exe")).unwrap() }
+
+    #[test]
+    #[ignore = "needs a game folder: cargo test --release -- --ignored"]
+    fn kept_file_naming_missing_addons_is_set_aside() {
+        let (exe, at) = (exe(), place("missing"));
+        weapon_mod(&exe, &at);
+        let log = run(&at);
+        assert!(log.contains("loaded 1") || log.contains("1 character"), "{log}");
+        assert!(!names_addons(&exe, &at), "still built on the stale file: {log}");
+        assert!(!at.base(COMMON).exists());
+        assert!(at.loader.join("base").join("common.rpf.set-aside").is_file());
+        assert!(log.contains("set aside") && log.contains(ADDONS[1]), "{log}");
+    }
+
+    #[test]
+    #[ignore = "needs a game folder: cargo test --release -- --ignored"]
+    fn kept_file_whose_addons_are_there_is_built_on() {
+        let (exe, at) = (exe(), place("present"));
+        weapon_mod(&exe, &at);
+        addon_script(&exe, &at);
+        let log = run(&at);
+        assert!(names_addons(&exe, &at), "{log}");
+        assert!(at.base(COMMON).is_file(), "{log}");
+        assert!(!log.contains("set aside"), "{log}");
+    }
+
+    #[test]
+    #[ignore = "needs a game folder: cargo test --release -- --ignored"]
+    fn removing_the_other_mod_later_is_noticed() {
+        let (exe, at) = (exe(), place("removed"));
+        weapon_mod(&exe, &at);
+        addon_script(&exe, &at);
+        run(&at);
+        std::fs::remove_file(at.out("script.rpf")).unwrap();
+        let log = run(&at);
+        assert!(!names_addons(&exe, &at), "{log}");
+        assert!(log.contains("set aside"), "{log}");
+    }
+
+    #[test]
+    #[ignore = "needs a game folder: cargo test --release -- --ignored"]
+    fn failed_check_is_logged_and_changes_nothing() {
+        let (exe, at) = (exe(), place("unreadable"));
+        weapon_mod(&exe, &at);
+        std::fs::write(at.out("script.rpf"), b"not an archive").unwrap();
+        let log = run(&at);
+        assert!(log.contains("could not check"), "{log}");
+        assert!(at.base(COMMON).is_file());
+        assert!(names_addons(&exe, &at));
     }
 }
