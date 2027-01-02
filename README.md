@@ -326,6 +326,7 @@ don't have that problem.
 | **The importer can't find the game or the `mods` folder** | Click the cog, then **Choose…** beside the folder |
 | **My model is white** | It has no colors in the file. Use **Fix textures** |
 | **Arms or legs bend wrong** | Check the bone list at the right, or click **Make a new rig** |
+| **The importer's window is all white (Linux)** | Turn off Wine's Wayland mode for the importer (`PROTON_ENABLE_WAYLAND=1`) |
 | **Something else** | [Open an issue](../../issues). Say what you did, and add `ViceHook.log` or `%LOCALAPPDATA%\VicePeds\installer\last_error.txt`. They can have your Windows user name in them, so check first |
 
 ---
